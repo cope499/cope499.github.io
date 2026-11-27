@@ -42,8 +42,13 @@
       <div class="wrap">
         <div class="hero">
           <div class="heroPhoto">
-            <img id="heroImg" src="assets/bg-car.jpg" alt="車両写真" />
+            <img id="heroImg" alt="車両写真" />
             <div class="veil"></div>
+            <button type="button" class="heroPlaceholder" id="heroPlaceholder" aria-label="車の画像をアップロード">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5"/><path d="m6.5 10.5 5.5-5.5 5.5 5.5"/><path d="M4 19.5h16"/></svg>
+              <span class="heroPhText">ここで車の画像をアップロード</span>
+              <span class="heroPhSub">タップして画像を選べます</span>
+            </button>
             <div class="heroTop">
               <div>
                 <div class="heroKicker" id="heroKicker"></div>
@@ -151,7 +156,6 @@
     <section class="view" id="view-settings">
       <div class="wrap settingsWrap">
         <div class="settingsHead">
-          <button class="settingsBack" id="btnSettingsBack" type="button" aria-label="戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
           <div class="settingsTitle" id="settingsPageTitle">設定</div>
         </div>
 
@@ -180,8 +184,12 @@
           </div>
           <div class="glass ssec">
             <h3>ヒーロー画像</h3>
-            <div class="thumbGrid" id="heroGrid"></div>
+            <div class="guideText">車の画像はアップロードのみ対応しています（プリセットからの選択はありません）。自分の車の写真でも、AIで生成した画像でも設定できます。</div>
             <button class="upBtn" id="btnHeroUpload">画像をアップロード</button>
+            <div class="field"><label>AI画像生成プロンプト</label><textarea id="aiPromptText">この車の画像をもとに、マイカー管理アプリで使用する、かっこいい車の画像を生成して欲しい。斜め前からの角度で、背景は無機質の黒いテーマ。ディテールは任せる。サイズは3:2。</textarea></div>
+            <div class="guideText">ChatGPTに自分の車の写真を添付してこのプロンプトを送ると、ヒーロー画像用の画像を生成できます。生成された画像は上の「画像をアップロード」から設定してください。プロンプトはコピー前に編集できます。</div>
+            <div class="field"><label>カスタム指示（任意）</label><input id="aiPromptCustom" type="text" placeholder="例）ホイールの色を黒に変えて" /></div>
+            <div class="recBtns"><button class="btn primary" id="btnCopyPrompt" style="flex:1;">プロンプトをコピー</button></div>
           </div>
           <div class="glass ssec">
             <h3>インジケーター色</h3>
@@ -253,6 +261,9 @@
 <button id="menuBtn" aria-label="設定メニュー">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M5.5 9h13M5.5 15h13"/></svg>
 </button>
+
+<!-- 設定ページの戻るボタン: #menuBtn と同じ固定レイヤー・同じ位置に置き、設定ページ表示中だけ #menuBtn と入れ替わって出る -->
+<button class="settingsBack" id="btnSettingsBack" type="button" aria-label="戻る"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
 
 <div id="scrim"></div>
 <aside id="drawer" aria-label="設定">

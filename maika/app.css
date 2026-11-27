@@ -92,6 +92,20 @@ html.ddrag #app,html.ddrag #bg,html.ddrag #bgShade,html.ddrag #tabbar,html.ddrag
 .hero{position:relative; overflow:hidden; border-radius:26px; border:1px solid rgba(255,255,255,.20); box-shadow:0 14px 34px rgba(0,0,0,.38); background:#101623; display:flex; flex-direction:column; flex:none;}
 .heroPhoto{position:relative; flex:none; height:clamp(136px,23.5dvh,206px); overflow:hidden; background:#1a2231;}
 .heroPhoto img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+/* 車画像（ヒーロー）はアップロードのみ: 未設定時は画像の代わりにプレースホルダを出し、
+   タップでそのままアップロードを選べるようにする。地色は無地ヒーローと同じ変数でテーマ連動 */
+.heroPhoto.nohero{background:var(--plain-hero);}
+.heroPhoto.nohero img,.heroPhoto.nohero .veil{display:none;}
+.heroPlaceholder{position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; width:100%; padding:30px 16px 12px; color:#fff; cursor:pointer;}
+.heroPlaceholder svg{width:32px; height:32px; opacity:.92; filter:drop-shadow(0 1px 4px rgba(0,0,0,.35));}
+.heroPhText{font-size:15px; font-weight:800; letter-spacing:.02em; text-shadow:0 1px 5px rgba(0,0,0,.45); text-align:center;}
+.heroPhSub{font-size:11.5px; color:rgba(255,255,255,.78); text-shadow:0 1px 4px rgba(0,0,0,.45); text-align:center;}
+html[data-theme="light"] .heroPlaceholder{color:#1a1b21;}
+html[data-theme="light"] .heroPlaceholder svg{filter:none;}
+html[data-theme="light"] .heroPhText{color:#1a1b21; text-shadow:none;}
+html[data-theme="light"] .heroPhSub{color:rgba(26,27,33,.62); text-shadow:none;}
+html[data-theme="light"] .heroPhoto.nohero .heroKicker{color:rgba(26,27,33,.72); text-shadow:none;}
+html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow:none;}
 .heroPhoto .veil{position:absolute; inset:0; background:linear-gradient(180deg,rgba(6,8,14,.38) 0%,rgba(6,8,14,0) 46%,rgba(6,8,14,0) 78%,rgba(6,8,14,.20) 100%); pointer-events:none;}
 .heroTop{position:absolute; top:0; left:0; right:0; z-index:2; display:flex; align-items:flex-start; justify-content:space-between; padding:13px 16px 0;}
 .heroTop > div{min-width:0;}
@@ -450,14 +464,22 @@ html[data-theme="light"] .dNavBtn:active{background:rgba(23,24,34,.11);}
    止め、JS（rAF）が指の位置・イージングに合わせて transform を直接書く */
 html.settings-drag #view-settings{transition:none !important;}
 .settingsHead{display:flex; align-items:center; gap:12px;}
-/* 戻るボタン: 左上のサイドバーを開く丸ボタン（#menuBtn）と同一のすりガラス仕様・同一サイズ。
-   地色・枠・影・ぼかしは #menuBtn と揃え、テーマ変数（--glass / --stroke）でダーク／ライトに連動する */
-.settingsBack{display:inline-flex; align-items:center; justify-content:center; width:50px; height:50px; min-height:50px; padding:0; border-radius:50%; flex:none;
+/* 戻るボタン: スクロールする設定ビューの外（#menuBtn と同じ固定レイヤー）に置き、
+   #menuBtn と同一座標・同一サイズ・同一のすりガラス仕様で、スクロールしても動かないよう固定する。
+   地色・枠・影・ぼかしは #menuBtn から継承し、テーマ変数（--glass / --stroke）でダーク／ライトに連動する。
+   表示は設定ページ表示中（html.settings-open）のみで、その間隠れる #menuBtn と入れ替わる */
+.settingsBack{position:fixed; left:12px; top:calc(10px + env(safe-area-inset-top)); z-index:55;
+  /* 設定ページ表示中だけ出すボタンなので、閉じている間は display:none で DOM の操作対象から外す
+     （opacity/visibility の不可視コントロールとして残すと、押せないボタンが常駐する形になるため） */
+  display:none; align-items:center; justify-content:center; width:50px; height:50px; min-height:50px; padding:0; border-radius:50%;
   background:var(--glass); border:1px solid var(--stroke); color:#fff;
   box-shadow:0 10px 26px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 12px rgba(255,255,255,.02);
-  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);}
+  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);
+  pointer-events:none; touch-action:none;
+  transition:transform .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push));}
+html.settings-open .settingsBack{display:flex; pointer-events:auto;}
 .settingsBack svg{width:25px; height:25px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.5));}
-.settingsBack:active{transform:scale(.93);}
+.settingsBack:active{transform:translateX(var(--push)) scale(.93);}
 .settingsTitle{font-size:19px; font-weight:800; letter-spacing:.01em; min-width:0;}
 .settingsPage{display:none; flex-direction:column; gap:10px;}
 .settingsPage.on{display:flex;}
@@ -566,11 +588,13 @@ html[data-theme="light"] .gaugeAddBtn{background:rgba(255,255,255,.38);}
 html[data-theme="light"] .gaugeCell:active{background:rgba(23,24,34,.05);}
 html[data-theme="light"] .dsecHead:active{background:rgba(23,24,34,.05);}
 html[data-theme="light"] .fab{background:var(--glass); color:var(--ink); border-color:var(--stroke); box-shadow:0 10px 26px rgba(31,36,52,.10), inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 12px rgba(255,255,255,.22);}
-html[data-theme="light"] #tabbar{background:rgba(246,246,249,.36); border-color:rgba(255,255,255,.42);
+/* ライト時タブバー: 白の濃さ68%（透け32%）で、後ろの背景に溶けず「白いバー」と分かるようにする。
+   枠は白同士で消えないよう淡い濃色のヘアラインにする。選択ピル（.tab-ind）・シャボン玉・ホバーは従来のまま変更しない */
+html[data-theme="light"] #tabbar{background:rgba(255,255,255,.68); border-color:rgba(23,24,34,.14);
   -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.01);
   backdrop-filter:blur(10px) saturate(1.25) brightness(1.01);
   backdrop-filter:url(#tabGlass) blur(1.2px) saturate(1.2) brightness(1.01);
-  box-shadow:0 12px 30px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.20), inset 0 0 8px rgba(255,255,255,.03);}
+  box-shadow:0 12px 30px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 8px rgba(255,255,255,.10);}
 html[data-theme="light"] #tabbar::before{background:linear-gradient(180deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.05) 48%,rgba(255,255,255,.02) 100%);}
 html[data-theme="light"] .tab-ind{background:rgba(120,120,128,.22);}
 /* ライト時も移動中（シャボン玉）は選択ピルの地色を消す: 上の html[data-theme] 付き指定が

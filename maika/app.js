@@ -109,16 +109,19 @@ function applyTheme(){
      ヒーローが無地になるのはヒーロー側で無地を選んだときだけ（逆も同様）。
      色は CSS 変数 --plain-bg / --plain-hero でテーマ連動 */
   var bgPlain=S.settings.bg==="plain";
-  var heroPlain=S.settings.hero==="plain";
   var bgEl=$("bg");
   bgEl.classList.toggle("plain",bgPlain);
   if(bgPlain)bgEl.style.backgroundImage="none";
   else bgEl.style.backgroundImage="url('"+themeSrc("bg")+"')";
   var shadeEl=$("bgShade"); if(shadeEl)shadeEl.classList.toggle("plain",bgPlain);
-  var hpEl=document.querySelector(".heroPhoto"); if(hpEl)hpEl.classList.toggle("plain",heroPlain);
+  /* 車画像（ヒーロー）はアップロードした画像のみを使う。プリセット選択は廃止したので、
+     アップロードがなければ画像を出さず、プレースホルダ表示にする（背景側の選択とは無関係） */
+  var hasHero=!!S.customHero;
+  var hpEl=document.querySelector(".heroPhoto"); if(hpEl)hpEl.classList.toggle("nohero",!hasHero);
   var hiEl=$("heroImg");
-  if(heroPlain){hiEl.removeAttribute("src");}
-  else hiEl.src=themeSrc("hero");
+  if(hasHero){hiEl.src=S.customHero;}
+  else{hiEl.removeAttribute("src");}
+  var hphEl=$("heroPlaceholder"); if(hphEl)hphEl.style.display=hasHero?"none":"flex";
   $("heroCarName").textContent=S.settings.carName||"";
   var hk=String(S.settings.heroKicker||"");
   $("heroKicker").textContent=hk; $("heroKicker").style.display=hk?"":"none";
@@ -134,7 +137,7 @@ function applyTheme(){
   if(tseg){var tch=tseg.children; for(var ti=0;ti<tch.length;ti++)tch[ti].classList.toggle("sel",tch[ti].getAttribute("data-th")===th);}
   var sw=$("accentSwatches").children;
   for(var j=0;j<sw.length;j++)sw[j].classList.toggle("sel",sw[j].getAttribute("data-ac")===S.settings.accent);
-  markThumbSel("bgGrid",S.settings.bg); markThumbSel("heroGrid",S.settings.hero);
+  markThumbSel("bgGrid",S.settings.bg);
 }
 function markThumbSel(gridId,val){var g=$(gridId);if(!g)return;var b=g.children;for(var i=0;i<b.length;i++)b[i].classList.toggle("sel",b[i].getAttribute("data-v")===val);}
 function saveSettings(){return kvSet("settings",S.settings);}
@@ -166,7 +169,7 @@ function buildThumbGrid(gridId,kind){
   }
 }
 function buildSettingsUI(){
-  buildThumbGrid("bgGrid","bg"); buildThumbGrid("heroGrid","hero");
+  buildThumbGrid("bgGrid","bg"); /* ヒーロー画像はアップロードのみのため選択グリッドは作らない */
   var sw=$("accentSwatches"); sw.innerHTML="";
   Object.keys(ACCENTS).forEach(function(k){
     var b=document.createElement("button"); b.className="swatch"; b.setAttribute("data-ac",k); b.setAttribute("aria-label",ACCENTS[k].name);
@@ -620,6 +623,9 @@ document.addEventListener("touchmove",function(e){
 document.addEventListener("contextmenu",function(e){if(!e.target.closest("input,textarea,select"))e.preventDefault();});
 
 /* 画面のどこからでも右スワイプでドロワーを指追従開閉 + タブスワイプ
+   ※ ホーム／履歴タブだけは例外: 横スワイプ自体を使わない（指追従でコンテンツが横に動くことも、
+     スワイプでタブが切り替わることもない）。無効化は touchstart（ドラッグ候補を作らない）と
+     touchend（タブ遷移判定の手前で打ち切る）の2か所で行う
    開く: メイン画面では開始位置を問わず、右向きで横成分が縦成分を十分上回るドラッグが対象
    （縦スクロール・シート操作と競合させないため、横が支配的な動きでのみ発火させる）。
    閉じる: 開いている間は画面の全域が対象。ドロワー内の入力欄・トグル類の上、タブバーの上、
@@ -769,6 +775,10 @@ document.addEventListener("touchstart",function(e){
     settingsDrag={startX:tsX,startY:tsY,tx:0,active:false,lastX:tsX,lastT:Date.now(),vx:0};
     return;
   }
+  /* ホーム／履歴タブでは横スワイプを一切使わない: ドロワーの指追従ドラッグ候補自体を作らないので、
+     左右どちらのスワイプでもコンテンツが横に動くことはない。ドロワーの開閉はメニューボタンの
+     タップ、閉じる操作はスクリムのタップでも行える。タブ遷移側の無効化は touchend 側で行う */
+  if(S.tab==="home"||S.tab==="maint")return;
   if(S.drawerOpen){
     /* 開いている間は開始位置を問わない: ドロワー内の入力欄・トグル・ボタンの上でも、タブバーの上でも、
        右にずれて見えているメイン画面（スクリム越しのカードやボタン）の上でも、メニューボタン上でも
@@ -872,6 +882,9 @@ document.addEventListener("touchend",function(e){
   }
   if(Math.abs(dy)>70||Date.now()-tsT>600)return;
   if(tsOnMap||Math.abs(dx)<64)return;
+  /* ホーム／履歴タブでは左右どちらのスワイプでもタブ遷移しない（切替はタブボタンのタップのみ）。
+     履歴タブのグラフ横スクロール中に指を離しても、ここで遷移に化けることはない */
+  if(S.tab==="home"||S.tab==="maint")return;
   var order=["home","maint","drive"], i=order.indexOf(S.tab);
   if(dx<0&&i<2)switchTab(order[i+1]);
   if(dx>0&&i>0)switchTab(order[i-1]);
@@ -1739,6 +1752,34 @@ function wire(){
   });
   $("btnBgUpload").addEventListener("click",function(){$("fileBg").click();});
   $("btnHeroUpload").addEventListener("click",function(){$("fileHero").click();});
+  /* ホームのプレースホルダ（車画像 未設定時）をタップしてもアップロードを選べるようにする */
+  var heroPhBtn=$("heroPlaceholder");
+  if(heroPhBtn)heroPhBtn.addEventListener("click",function(){$("fileHero").click();});
+  /* AI画像生成プロンプトのコピー: 編集済みテンプレート＋カスタム指示（入力があれば末尾に追記）を
+     まとめてコピーし、トーストとボタン文言の両方でコピー完了を示す */
+  var copyPromptBtn=$("btnCopyPrompt");
+  if(copyPromptBtn)copyPromptBtn.addEventListener("click",function(){
+    var base=($("aiPromptText").value||"").trim();
+    var custom=($("aiPromptCustom").value||"").trim();
+    var text=base+(custom?"\n追加の指示："+custom:"");
+    if(!text){toast("プロンプトが空です");return;}
+    function done(){
+      toast("プロンプトをコピーしました");
+      copyPromptBtn.textContent="コピーしました";
+      setTimeout(function(){copyPromptBtn.textContent="プロンプトをコピー";},2000);
+    }
+    function fallback(){
+      var ta=document.createElement("textarea");
+      ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+      document.body.appendChild(ta); ta.select();
+      try{document.execCommand("copy");done();}
+      catch(err){toast("コピーできませんでした");}
+      document.body.removeChild(ta);
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done,fallback);
+    }else fallback();
+  });
   $("fileBg").addEventListener("change",function(){
     var f=this.files[0]; if(!f)return;
     readImageFile(f,function(url){S.customBg=url;kvSet("customBg",url);S.settings.bg="customBg";saveSettings();buildThumbGrid("bgGrid","bg");applyTheme();toast("背景を設定しました");});
@@ -1746,7 +1787,7 @@ function wire(){
   });
   $("fileHero").addEventListener("change",function(){
     var f=this.files[0]; if(!f)return;
-    readImageFile(f,function(url){S.customHero=url;kvSet("customHero",url);S.settings.hero="customHero";saveSettings();buildThumbGrid("heroGrid","hero");applyTheme();toast("ヒーロー画像を設定しました");});
+    readImageFile(f,function(url){S.customHero=url;kvSet("customHero",url);S.settings.hero="customHero";saveSettings();applyTheme();toast("ヒーロー画像を設定しました");});
     this.value="";
   });
   $("btnWipe").addEventListener("click",function(){
