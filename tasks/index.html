@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0c10" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="タスク管理" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23171922'/%3E%3Cpath d='M140 268l72 72 160-176' stroke='%233ec79f' stroke-width='44' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%23171922'/%3E%3Cpath d='M140 268l72 72 160-176' stroke='%233ec79f' stroke-width='44' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+<title>タスク管理</title>
+<script id="hatch-space-target">
+    (() => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const root = document.documentElement;
+      if (params.get("hatch_target") === "tv") root.dataset.hatchTarget = "tv";
+      const widget = params.get("hatch_view") === "widget";
+      root.dataset.hatchView = widget ? "widget" : "app";
+      if (widget) {
+        root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+        root.dataset.hatchInstance = params.get("hatch_instance") || "";
+        const sizes = ["small", "medium", "large", "watch", "watch_round"];
+        root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+        const style = document.createElement("style");
+        style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+        document.head.prepend(style);
+      }
+    })();
+  </script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="splash" aria-hidden="true"><div class="sp-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#3ec79f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12.5 9.5 18 20 6.5"/></svg></div><div class="sp-name">タスク管理</div><div class="sp-sub">読み込み中…</div></div>
+<div id="bg" class="plain"></div>
+<div id="bgShade" class="plain"></div>
+
+<button id="menuBtn" aria-label="メニューを開く">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+</button>
+
+<div id="scrim"></div>
+<aside id="drawer" aria-hidden="true" aria-label="メニュー">
+  <div class="dFillet fTop" aria-hidden="true"></div>
+  <div class="dFillet fBot" aria-hidden="true"></div>
+  <div class="dhead"><b>設定</b>
+    <button class="icon-btn" id="drawer-close" aria-label="メニューを閉じる"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg></button>
+  </div>
+  <div class="dbody">
+    <div class="dsec" style="margin-top:2px">
+      <div class="dsec-t">いまの状態</div>
+      <div class="dsum" id="drawer-summary">読み込み中…</div>
+    </div>
+    <div class="dsec">
+      <div class="dsec-t">テーマ</div>
+      <div class="seg" data-theme-seg>
+        <button data-tv="auto">自動</button><button data-tv="light">ライト</button><button data-tv="dark">ダーク</button>
+      </div>
+      <p class="dnote" style="margin-top:8px">自動は端末設定に連動</p>
+    </div>
+    <div class="dsec">
+      <div class="dsec-t">背景</div>
+      <p class="dnote">ライト／ダーク別に設定できます。</p>
+      <div class="bgSubHead">ライトモードの背景 <span class="bgThemeBadge">ライト</span><span class="bgCurrentNote" id="bgNoteLight"></span></div>
+      <div class="bgGrid" id="bgGridLight"></div>
+      <div class="swRow" id="swRowLight"></div>
+      <div class="bgSubHead">ダークモードの背景 <span class="bgThemeBadge">ダーク</span><span class="bgCurrentNote" id="bgNoteDark"></span></div>
+      <div class="bgGrid" id="bgGridDark"></div>
+      <div class="swRow" id="swRowDark"></div>
+    </div>
+    <div class="dsec">
+      <div class="dsec-t">メールアドレス</div>
+      <p class="dnote">修正依頼メールの宛先</p>
+      <div class="dsum" id="drawer-mail" style="margin-bottom:10px">–</div>
+      <div class="field"><label for="set-mail">メールアドレス</label><input id="set-mail" type="email" inputmode="email" autocomplete="email" placeholder="cope499@muse.ai"></div>
+      <button type="button" class="primary" id="btn-save-mail">保存</button>
+      <p class="save-status" id="mail-save-status" aria-live="polite"></p>
+    </div>
+    <div class="dsec">
+      <div class="dsec-t">データ連携</div>
+      <p class="dnote">連携JSONを取り込むと更新されます。自動化・ポイントは置き換え、タスクはマージ。</p>
+      <button type="button" class="primary" id="btn-fetch-json">muse-data.json を読み込む</button>
+      <div class="field" style="margin-top:12px"><label for="file-json">JSONファイルから取り込む</label><input id="file-json" type="file" accept=".json,application/json"></div>
+      <div class="field"><label for="import-json">JSONを貼り付けて取り込む</label><textarea id="import-json" rows="6" placeholder='{"schema":"muse-task-data","version":1, ...}'></textarea></div>
+      <button type="button" class="ghost" id="btn-import-json" style="width:100%">貼り付けたJSONを取り込む</button>
+      <div class="bgSubHead">書き出し</div>
+      <p class="dnote">現在の状態をJSONで書き出します。</p>
+      <div class="data-btns">
+        <button type="button" class="ghost" id="btn-export-dl">JSONをダウンロード</button>
+        <button type="button" class="ghost" id="btn-export-copy">JSONをコピー</button>
+      </div>
+      <p class="save-status" id="data-status" aria-live="polite"></p>
+    </div>
+    <div class="dsec">
+      <div class="dsec-t">ホーム画面に追加</div>
+      <div class="dsum">ブラウザのメニューから「ホーム画面に追加」で全画面で開けます。</div>
+    </div>
+  </div>
+</aside>
+
+<div class="wrap" id="app-view">
+  <!-- ============ TASKS ============ -->
+  <section id="view-tasks">
+    <div class="lead">
+      <h1>タスク管理</h1>
+      <p><b>2026-11-30 12:35</b> 時点</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat glass"><div class="num accent" id="st-open">–</div><div class="lbl">未完了タスク</div></div>
+      <div class="stat glass"><div class="num green" id="st-auto">–</div><div class="lbl">稼働中の自動化</div></div>
+      <div class="stat glass"><div class="num purple" id="st-ship">–</div><div class="lbl">配送待ち</div></div>
+      <div class="stat glass"><div class="num" id="st-attn">–</div><div class="lbl">確認待ち・要対応</div></div>
+    </div>
+
+    <div class="today" id="today-box">
+      <h2>直近の動き — 11/30（日）〜12月はじめ</h2>
+      <ul>
+        <li>11/30 17:40〜 勤怠の日次登録が新運用で開始。11/30分は実績に直して再登録</li>
+        <li>12/1 12月分の休日・祝日を月初に一括登録 ／ UE300が12/1〜12/2到着予定</li>
+        <li>12/2頃 遮光カーテン到着予定 ／ 12/3以降 MagSafe充電器</li>
+      </ul>
+    </div>
+
+    <button class="addbtn" id="btn-new">＋ タスクを追加</button>
+
+    <div class="panel glass" id="task-form-panel" hidden>
+      <h3 id="form-title">タスクを追加</h3>
+      <form id="task-form">
+        <div class="field"><label for="f-title">タイトル *</label><input id="f-title" required placeholder="やること"></div>
+        <div class="grid2">
+          <div class="field"><label for="f-cat">カテゴリ</label><select id="f-cat"></select></div>
+          <div class="field"><label for="f-due">期限</label><input id="f-due" type="date"></div>
+          <div class="field"><label for="f-pri">優先度</label>
+            <select id="f-pri"><option>高</option><option selected>中</option><option>低</option></select></div>
+          <div class="field"><label for="f-status">状態</label>
+            <select id="f-status"><option>未着手</option><option>進行中</option><option>完了</option></select></div>
+        </div>
+        <div class="field"><label for="f-memo">メモ</label><textarea id="f-memo" placeholder="詳細・条件など"></textarea></div>
+        <div class="field"><label class="checkline"><input type="checkbox" id="f-Muse"> Museに任せるタスク</label></div>
+        <div style="display:flex;gap:8px">
+          <button type="submit" class="primary" style="flex:1">保存</button>
+          <button type="button" class="ghost" id="form-cancel">キャンセル</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="searchrow">
+      <input id="q" type="search" placeholder="タスクを検索" aria-label="タスクを検索">
+      <select id="fcat" aria-label="カテゴリで絞り込み"><option value="">全カテゴリ</option></select>
+    </div>
+    <div class="filters" id="status-filters">
+      <button class="chip" data-s="" aria-pressed="true">すべて</button>
+      <button class="chip" data-s="未着手" aria-pressed="false">未着手</button>
+      <button class="chip" data-s="進行中" aria-pressed="false">進行中</button>
+      <button class="chip" data-s="完了" aria-pressed="false">完了</button>
+      <button class="chip" data-s="Muse" aria-pressed="false">Museに任せる</button>
+    </div>
+    <div id="task-list"></div>
+    <p class="note">この端末に保存されます</p>
+  </section>
+
+  <!-- ============ AUTOMATIONS ============ -->
+  <section id="view-autos" hidden>
+    <div class="sec-head" style="margin-top:2px"><h2>自動化の状態</h2><span>2026-11-30 12:35 時点</span></div>
+    <div class="panel glass memo-intro">
+      <h3>✎ 修正依頼メモ</h3>
+      <p>各カードでメモを書き、メール下書きを作成できます。</p>
+      <div class="memo-actions">
+        <button type="button" class="primary" id="btn-mail-memos">メールを作成</button>
+        <button type="button" class="ghost" id="btn-copy-memos">まとめてコピー</button>
+        <button type="button" class="ghost" id="btn-download-memos">テキストで保存</button>
+      </div>
+      <p class="note" id="memo-copy-status" style="margin-top:8px" aria-live="polite"></p>
+    </div>
+    <div class="filters" id="env-filters">
+      <button class="chip" data-e="" aria-pressed="true">すべての環境</button>
+      <button class="chip" data-e="リモデス" aria-pressed="false">リモデス（ノートPC）</button>
+      <button class="chip" data-e="VM" aria-pressed="false">VM</button>
+      <button class="chip" data-e="クラウド" aria-pressed="false">クラウド</button>
+    </div>
+    <div id="auto-list"></div>
+    <p class="note">2026-11-30 12:35 時点 · 変更はこの端末に保存</p>
+  </section>
+
+  <!-- ============ POINTS ============ -->
+  <section id="view-points" hidden>
+    <div class="sec-head" style="margin-top:2px"><h2>ポイント</h2><span id="points-asof">2026-11-30 時点の確認値</span></div>
+    <div id="point-alert"></div>
+    <div id="point-list"></div>
+    <div class="group-title">ポイント失効ウォッチ</div>
+    <div id="watch-card"></div>
+    <p class="note">2026-11-30 確認 · 失効は週次チェック中</p>
+  </section>
+
+  <footer>
+    最終更新: 2026-11-30 12:35<br>
+    リモデス＝ノートPC遠隔操作 ／ VM＝Claude実行環境 ／ クラウド＝外部サービス
+  </footer>
+</div>
+
+<!-- ============ TAB BAR ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="tabGlass" x="-10%" y="-80%" width="120%" height="260%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.011 0.085" numOctaves="2" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="17" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="bubbleLens" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='rgb(238,128,0)'/%3E%3Cstop offset='.07' stop-color='rgb(200,128,0)'/%3E%3Cstop offset='.5' stop-color='rgb(128,128,0)'/%3E%3Cstop offset='.93' stop-color='rgb(55,128,0)'/%3E%3Cstop offset='1' stop-color='rgb(17,128,0)'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' fill='url(%23g)'/%3E%3C/svg%3E" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="mapX"/>
+      <feDisplacementMap in="SourceGraphic" in2="mapX" scale="40" xChannelSelector="R" yChannelSelector="G" result="dispX"/>
+      <feImage href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='rgb(128,238,0)'/%3E%3Cstop offset='.15' stop-color='rgb(128,200,0)'/%3E%3Cstop offset='.5' stop-color='rgb(128,128,0)'/%3E%3Cstop offset='.85' stop-color='rgb(128,55,0)'/%3E%3Cstop offset='1' stop-color='rgb(128,17,0)'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' fill='url(%23g)'/%3E%3C/svg%3E" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="mapY"/>
+      <feDisplacementMap in="dispX" in2="mapY" scale="17" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
+<nav id="tabbar" role="tablist" aria-label="表示切替">
+  <span class="tab-ind" id="tabInd" aria-hidden="true"><span class="tab-ind-in"></span></span>
+  <button class="tabbtn" role="tab" id="tab-tasks" data-tab="tasks" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6.5 4.6 8.1 7.2 5.4"/><polyline points="3 12.5 4.6 14.1 7.2 11.4"/><polyline points="3 18.5 4.6 20.1 7.2 17.4"/><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/></svg><span>タスク</span></button>
+  <button class="tabbtn" role="tab" id="tab-autos" data-tab="autos" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>自動化</span></button>
+  <button class="tabbtn" role="tab" id="tab-points" data-tab="points" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg><span>ポイント</span></button>
+</nav>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ============ WIDGET ============ -->
+<section id="widget-view"><div class="wrap"><div class="w-card">
+  <div class="w-lbl">未完了タスク</div>
+  <div class="w-big" id="w-open">–</div>
+  <div class="w-sub" id="w-sub">読み込み中…</div>
+</div></div></section>
+
+
+<script src="app.js"></script>
+</body>
+</html>
