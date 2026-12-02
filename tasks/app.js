@@ -773,7 +773,7 @@ function collectMemos(){
 function memosToText(){
   var list=collectMemos();
   if(!list.length) return "";
-  var lines=["【タスク管理アプリ：自動化への修正依頼メモ】",""];
+  var lines=["【MY DESK：自動化への修正依頼メモ】",""];
   list.forEach(function(m){ lines.push("■ "+m.group+" ／ "+m.name); lines.push(m.memo); lines.push(""); });
   return lines.join("\n");
 }
@@ -836,7 +836,7 @@ document.getElementById("btn-mail-memos").addEventListener("click",function(){
   var status=document.getElementById("memo-copy-status");
   var text=memosToText();
   if(!text){ status.textContent="メモがありません"; return; }
-  var subject="【タスク管理】自動化への修正依頼メモ";
+  var subject="【MY DESK】自動化への修正依頼メモ";
   var href="mailto:"+encodeURIComponent(settings.museEmail)+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(text);
   status.textContent="メールアプリを開きます";
   var link=document.createElement("a"); link.href=href; link.style.display="none";
@@ -1148,7 +1148,7 @@ renderTasks(); renderAutos(); renderPoints();
 (function initPWA(){
   try{
     var iconSvg="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='96' fill='#171922'/><path d='M140 268l72 72 160-176' stroke='#3ec79f' stroke-width='44' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>";
-    var manifest={name:"タスク管理",short_name:"タスク管理",lang:"ja",start_url:".",scope:".",display:"standalone",background_color:"#0b0c10",theme_color:"#0b0c10",icons:[{src:"data:image/svg+xml,"+encodeURIComponent(iconSvg),sizes:"any",type:"image/svg+xml",purpose:"any"}]};
+    var manifest={name:"MY DESK",short_name:"MY DESK",lang:"ja",start_url:".",scope:".",display:"standalone",background_color:"#0b0c10",theme_color:"#0b0c10",icons:[{src:"data:image/svg+xml,"+encodeURIComponent(iconSvg),sizes:"any",type:"image/svg+xml",purpose:"any"}]};
     var blob=new Blob([JSON.stringify(manifest)],{type:"application/json"});
     var link=document.createElement("link"); link.rel="manifest"; link.href=URL.createObjectURL(blob);
     document.head.appendChild(link);
