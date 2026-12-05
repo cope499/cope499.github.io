@@ -13,9 +13,9 @@
   @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#8e8e93;--sub2:#aeaeb2;--line:rgba(84,84,88,.35)}}
   *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
   body{font-family:-apple-system,"SF Pro Text","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;background:var(--bg);color:var(--tx);max-width:560px;margin:0 auto;padding:14px 16px 120px}
-  header{padding:10px 4px 4px}
-  h1{font-size:32px;font-weight:800;letter-spacing:-.02em}
-  .upd{font-size:13px;color:var(--sub);margin-top:2px}
+  header{display:flex;justify-content:flex-end;align-items:baseline;padding:2px 4px 0}
+  .appname{font-size:15px;font-weight:700}
+  .upd{font-size:12px;color:var(--sub)}
   h2{font-size:13px;font-weight:600;color:var(--sub2);text-transform:uppercase;letter-spacing:.04em;margin:26px 4px 8px}
   /* iOS grouped list */
   .group{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:10px}
@@ -63,20 +63,20 @@
 </style>
 </head>
 <body>
-<header><h1>家計兼メールアプリ</h1><div class="upd" id="upd"></div></header>
+<header><span class="upd" id="upd"></span></header>
 
-<section id="sec-bills" class="on">
+<section id="sec-bills">
   <div id="m-bills"></div>
 </section>
 
-<section id="sec-mail">
+<section id="sec-mail" class="on">
   <div id="m-important"></div>
 </section>
 
 <nav id="tabbar">
   <div id="pill"></div>
-  <div class="tab on" data-sec="sec-bills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6"/><path d="M9 11h6"/></svg>請求</div>
-  <div class="tab" data-sec="sec-mail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>メール</div>
+  <div class="tab on" data-sec="sec-mail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>メール</div>
+  <div class="tab" data-sec="sec-bills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6"/><path d="M9 11h6"/></svg>請求</div>
 </nav>
 
 <script>
