@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111111">
-<title>家計メール</title>
+<title>大事なメール</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <style>
-  :root{color-scheme:light dark;--bg:#f2f2f5;--card:#fff;--tx:#17171c;--sub:rgba(23,23,28,.55);--line:rgba(23,23,28,.08);--acc:#0a6cff;--in:#1d9e75;--out:#e5484d}
+  :root{color-scheme:light dark;--bg:#f2f2f5;--card:#fff;--tx:#17171c;--sub:rgba(23,23,28,.55);--line:rgba(23,23,28,.08);--acc:#0a6cff;--out:#e5484d}
   @media (prefers-color-scheme:dark){:root{--bg:#101013;--card:#1d1d21;--tx:#f2f2f0;--sub:rgba(242,242,240,.55);--line:rgba(242,242,240,.1)}}
   *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
   body{font-family:"Optimistic AI VF",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--tx);max-width:560px;margin:0 auto;padding:22px 16px 120px}
@@ -18,11 +18,9 @@
   header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}
   h2{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--sub);margin:24px 0 10px}
   .card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-  .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-  .big{font-size:30px;font-weight:800}
   .lbl{font-size:12px;color:var(--sub)}
-  .amt-in{color:var(--in);font-weight:700}.amt-out{color:var(--out);font-weight:700}
   .amt{font-size:24px;font-weight:800;margin:2px 0}
+  .big{font-size:30px;font-weight:800}
   .due{font-size:14px;font-weight:700}
   .subj{font-size:15px;font-weight:600;line-height:1.45}
   .meta{font-size:12px;color:var(--sub);margin-top:4px}
@@ -30,25 +28,8 @@
   .empty{font-size:14px;color:var(--sub);padding:6px 2px}
   .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
   .btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--tx);font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;text-decoration:none}
-  .btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
-  .btn.done{opacity:.45}
   .paid{opacity:.5}
-  .bar-row{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px}
-  .bar-row .nm{width:52px;flex:none}
-  .bar-track{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
-  .bar-fill{height:100%;border-radius:99px;background:var(--acc)}
-  .bar-row .vl{width:76px;flex:none;text-align:right;font-weight:600}
-  form .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  input,select{width:100%;font-size:15px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx)}
-  .seg{display:flex;background:var(--line);border-radius:12px;padding:3px;gap:3px}
-  .seg button{flex:1;appearance:none;border:0;background:transparent;padding:8px;border-radius:9px;font-size:14px;font-weight:700;color:var(--sub);cursor:pointer}
-  .seg button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-  .entry{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer}
-  .entry:last-child{border-bottom:0}
-  .entry .d{font-size:12px;color:var(--sub)}
-  .del{appearance:none;border:0;background:transparent;color:var(--out);font-size:15px;cursor:pointer;padding:4px 6px}
-  /* glass tab bar */
-  #tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(420px,calc(100vw - 32px));height:62px;border-radius:999px;background:rgba(255,255,255,.55);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.5);box-shadow:0 10px 30px rgba(0,0,0,.18);display:flex;z-index:10;touch-action:none}
+  #tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(320px,calc(100vw - 32px));height:62px;border-radius:999px;background:rgba(255,255,255,.55);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.5);box-shadow:0 10px 30px rgba(0,0,0,.18);display:flex;z-index:10;touch-action:none}
   @media (prefers-color-scheme:dark){#tabbar{background:rgba(40,40,46,.55);border-color:rgba(255,255,255,.14)}}
   #pill{position:absolute;top:5px;left:0;height:52px;border-radius:999px;background:rgba(255,255,255,.75);box-shadow:0 4px 14px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.8);will-change:transform}
   @media (prefers-color-scheme:dark){#pill{background:rgba(255,255,255,.16)}}
@@ -59,42 +40,14 @@
 </style>
 </head>
 <body>
-<header><h1>家計メール</h1><span class="upd" id="upd"></span></header>
+<header><h1>大事なメール</h1><span class="upd" id="upd"></span></header>
 
 <section id="sec-home" class="on">
-  <div class="card">
-    <div class="lbl">今月の収支</div>
-    <div class="row" style="margin-top:8px"><span class="lbl">収入</span><span class="amt-in" id="h-in">¥0</span></div>
-    <div class="row" style="margin-top:4px"><span class="lbl">支出</span><span class="amt-out" id="h-out">¥0</span></div>
-  </div>
+  <div class="card" id="h-next"></div>
   <h2>支払い予定</h2>
   <div id="h-bills"></div>
-  <h2>最近の記録</h2>
-  <div class="card" id="h-recent"></div>
-</section>
-
-<section id="sec-kakei">
-  <div class="card">
-    <div class="lbl">今月の支出カテゴリ</div>
-    <div id="k-cats" style="margin-top:8px"></div>
-  </div>
-  <div class="card">
-    <form id="k-form">
-      <div class="seg" id="k-seg" style="margin-bottom:10px">
-        <button type="button" data-t="out" class="on">支出</button>
-        <button type="button" data-t="in">収入</button>
-      </div>
-      <div class="grid">
-        <input type="date" id="k-date" required>
-        <input type="number" id="k-amount" inputmode="numeric" placeholder="金額" required min="1">
-        <select id="k-cat"></select>
-        <input type="text" id="k-memo" placeholder="メモ（任意）">
-      </div>
-      <div class="btns"><button class="btn acc" type="submit" id="k-save">記録する</button><button class="btn" type="button" id="k-cancel" style="display:none">編集をやめる</button></div>
-    </form>
-  </div>
-  <h2>記録一覧</h2>
-  <div class="card" id="k-list"></div>
+  <h2>大事なもの（最新）</h2>
+  <div id="h-important"></div>
 </section>
 
 <section id="sec-mail">
@@ -107,14 +60,13 @@
 <nav id="tabbar">
   <div id="pill"></div>
   <div class="tab on" data-sec="sec-home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>ホーム</div>
-  <div class="tab" data-sec="sec-kakei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/></svg>家計</div>
   <div class="tab" data-sec="sec-mail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>メール</div>
 </nav>
+
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>(s||'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const yen=n=>'¥'+Number(n||0).toLocaleString('ja-JP');
-const CATS=['食費','住居','光熱費','通信','交通','娯楽','医療','買い物','給料','その他'];
 /* ---------- tab bar: glass pill follows finger/hover, smooth easing ---------- */
 const bar=$('tabbar'),pill=$('pill'),tabs=[...document.querySelectorAll('.tab')];
 let cur=0,pillX=0,pillT=0,pillW=0,dragging=false;
@@ -129,61 +81,31 @@ function endPtr(){if(!dragging)return;dragging=false;let best=0,bd=1e9;tabs.forE
 bar.addEventListener('pointerup',endPtr);bar.addEventListener('pointercancel',endPtr);
 tabs.forEach((t,i)=>t.addEventListener('click',()=>select(i)));
 window.addEventListener('resize',layoutPill);layoutPill();requestAnimationFrame(tick);
-/* ---------- ledger (stored on this device) ---------- */
-let ledger=[];try{ledger=JSON.parse(localStorage.getItem('kakei-ledger-v1')||'[]')}catch(e){ledger=[]}
+/* ---------- paid state (this device only) ---------- */
 let paidMap={};try{paidMap=JSON.parse(localStorage.getItem('daiji-paid-v1')||'{}')}catch(e){paidMap={}}
-const saveLedger=()=>localStorage.setItem('kakei-ledger-v1',JSON.stringify(ledger));
 const savePaid=()=>localStorage.setItem('daiji-paid-v1',JSON.stringify(paidMap));
-const thisMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
-function monthTotals(){let i=0,o=0;for(const e of ledger){if(e.date.startsWith(thisMonth())){if(e.type==='in')i+=e.amount;else o+=e.amount}}return{i,o}}
-function renderHome(){
-  const t=monthTotals();$('h-in').textContent=yen(t.i);$('h-out').textContent=yen(t.o);
-  const bills=(window.MAIL&&window.MAIL.bills)||[];
-  $('h-bills').innerHTML=bills.length?bills.map(b=>billCard(b)).join(''):'<div class="empty">いま支払い予定はないよ</div>';
-  const rec=[...ledger].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
-  $('h-recent').innerHTML=rec.length?rec.map(entryRow).join(''):'<div class="empty">まだ記録がないよ</div>';
-}
-function entryRow(e){return `<div class="entry" data-edit="${e.id}"><div><div>${esc(e.memo||e.cat)}</div><div class="d">${esc(e.date)} ・ ${esc(e.cat)}</div></div><div class="${e.type==='in'?'amt-in':'amt-out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</div></div>`}
-function renderKakei(){
-  const byCat={};for(const e of ledger){if(e.type==='out'&&e.date.startsWith(thisMonth()))byCat[e.cat]=(byCat[e.cat]||0)+e.amount}
-  const rows=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);const max=rows.length?rows[0][1]:0;
-  $('k-cats').innerHTML=rows.length?rows.map(([c,v])=>`<div class="bar-row"><span class="nm">${esc(c)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round(v/max*100)}%"></div></div><span class="vl">${yen(v)}</span></div>`).join(''):'<div class="empty">今月の支出はまだないよ</div>';
-  const all=[...ledger].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
-  $('k-list').innerHTML=all.length?all.map(e=>`<div class="entry" data-edit="${e.id}"><div><div>${esc(e.memo||e.cat)}</div><div class="d">${esc(e.date)} ・ ${esc(e.cat)}</div></div><div style="display:flex;align-items:center"><span class="${e.type==='in'?'amt-in':'amt-out'}">${e.type==='in'?'+':'−'}${yen(e.amount)}</span><button class="del" data-del="${e.id}" aria-label="削除">×</button></div></div>`).join(''):'<div class="empty">まだ記録がないよ</div>';
-}
-let formType='out',editId=null;
-$('k-cat').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
-$('k-date').value=new Date().toISOString().slice(0,10);
-$('k-seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;formType=b.dataset.t;document.querySelectorAll('#k-seg button').forEach(x=>x.classList.toggle('on',x===b))});
-function resetForm(){editId=null;$('k-save').textContent='記録する';$('k-cancel').style.display='none';$('k-amount').value='';$('k-memo').value=''}
-$('k-cancel').addEventListener('click',resetForm);
-$('k-form').addEventListener('submit',e=>{e.preventDefault();const amt=Number($('k-amount').value);if(!amt)return;
-  if(editId){const t=ledger.find(x=>x.id===editId);if(t)Object.assign(t,{date:$('k-date').value,type:formType,amount:amt,cat:$('k-cat').value,memo:$('k-memo').value})}
-  else ledger.push({id:Date.now(),date:$('k-date').value,type:formType,amount:amt,cat:$('k-cat').value,memo:$('k-memo').value});
-  saveLedger();resetForm();renderKakei();renderHome()});
-document.addEventListener('click',e=>{
-  const del=e.target.closest('[data-del]');if(del){e.stopPropagation();ledger=ledger.filter(x=>x.id!=del.dataset.del);saveLedger();renderKakei();renderHome();return}
-  const ed=e.target.closest('[data-edit]');if(ed&&$('sec-kakei').classList.contains('on')){const t=ledger.find(x=>x.id==ed.dataset.edit);if(!t)return;editId=t.id;formType=t.type;document.querySelectorAll('#k-seg button').forEach(x=>x.classList.toggle('on',x.dataset.t===t.type));$('k-date').value=t.date;$('k-amount').value=t.amount;$('k-cat').value=t.cat;$('k-memo').value=t.memo||'';$('k-save').textContent='更新する';$('k-cancel').style.display='';window.scrollTo({top:0,behavior:'smooth'})}
-});
 /* ---------- mail (encrypted data) ---------- */
 function fmtAmt(a){if(!a)return'';const n=a.toString().replace(/[^\d]/g,'');return n?yen(n):a}
+function gmailBtn(it){return (it.id&&!it.id.startsWith('au:'))?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${it.id}" target="_blank" rel="noopener">Gmailで開く</a>`:''}
+function linkBtns(it){return (it.links||[]).map(l=>`<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||'開く')}</a>`).join('')}
 function billCard(b){
   const paid=!!paidMap[b.id];
-  const links=(b.links||[]).map(l=>`<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||'開く')}</a>`).join('');
-  const gmail=(b.id&&!b.id.startsWith('au:'))?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${b.id}" target="_blank" rel="noopener">Gmailで開く</a>`:'';
-  return `<div class="card ${paid?'paid':''}"><div class="subj">${esc(b.subject)}</div><div class="amt">${esc(fmtAmt(b.amount))}</div><div class="due">${b.due?esc(b.due)+' 支払い':''}</div>${b.note?`<div class="note">${esc(b.note)}</div>`:''}<div class="meta">${esc(b.date)} ・ ${esc(b.from)}</div><div class="btns">${gmail}${links}<button class="btn" data-paid="${esc(b.id)}">${paid?'支払い済み ✓':'支払い済みにする'}</button><button class="btn" data-rec="${esc(b.id)}">家計に記録</button></div></div>`;
+  return `<div class="card ${paid?'paid':''}"><div class="subj">${esc(b.subject)}</div><div class="amt">${esc(fmtAmt(b.amount))}</div><div class="due">${b.due?esc(b.due)+' 支払い':''}</div>${b.note?`<div class="note">${esc(b.note)}</div>`:''}<div class="meta">${esc(b.date)} ・ ${esc(b.from)}</div><div class="btns">${gmailBtn(b)}${linkBtns(b)}<button class="btn" data-paid="${esc(b.id)}">${paid?'支払い済み ✓':'支払い済みにする'}</button></div></div>`;
 }
 function impCard(it){
-  const links=(it.links||[]).map(l=>`<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||'開く')}</a>`).join('');
-  const gmail=(it.id&&!it.id.startsWith('au:'))?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${it.id}" target="_blank" rel="noopener">Gmailで開く</a>`:'';
-  return `<div class="card"><div class="subj">${esc(it.subject)}</div>${it.note?`<div class="note">${esc(it.note)}</div>`:''}<div class="meta">${esc(it.date)} ・ ${esc(it.from)}</div>${(gmail||links)?`<div class="btns">${gmail}${links}</div>`:''}</div>`;
+  const btns=gmailBtn(it)+linkBtns(it);
+  return `<div class="card"><div class="subj">${esc(it.subject)}</div>${it.note?`<div class="note">${esc(it.note)}</div>`:''}<div class="meta">${esc(it.date)} ・ ${esc(it.from)}</div>${btns?`<div class="btns">${btns}</div>`:''}</div>`;
 }
 document.addEventListener('click',e=>{
-  const p=e.target.closest('[data-paid]');if(p){paidMap[p.dataset.paid]=!paidMap[p.dataset.paid];savePaid();renderMail();renderHome();return}
-  const r=e.target.closest('[data-rec]');if(r){const b=(window.MAIL.bills||[]).find(x=>x.id===r.dataset.rec);if(!b)return;const n=Number((b.amount||'').toString().replace(/[^\d]/g,''));if(!n)return;ledger.push({id:Date.now(),date:new Date().toISOString().slice(0,10),type:'out',amount:n,cat:'その他',memo:b.subject});saveLedger();renderKakei();renderHome();alert('家計に記録したよ')}
+  const p=e.target.closest('[data-paid]');if(p){paidMap[p.dataset.paid]=!paidMap[p.dataset.paid];savePaid();renderAll()}
 });
-function renderMail(){
+function renderAll(){
   const d=window.MAIL||{bills:[],important:[]};
+  const unpaid=d.bills.filter(b=>!paidMap[b.id]);
+  const next=unpaid[0]||d.bills[0];
+  $('h-next').innerHTML=next?`<div class="lbl">次の支払い</div><div class="subj" style="margin-top:6px">${esc(next.subject)}</div><div class="big">${esc(fmtAmt(next.amount))}</div><div class="due">${next.due?esc(next.due)+' 支払い':''}</div>`:'<div class="empty">いま支払い予定はないよ</div>';
+  $('h-bills').innerHTML=d.bills.length?d.bills.map(billCard).join(''):'<div class="empty">いま支払い予定はないよ</div>';
+  $('h-important').innerHTML=d.important.length?d.important.slice(0,2).map(impCard).join(''):'<div class="empty">いま大事なものはないよ</div>';
   $('m-bills').innerHTML=d.bills.length?d.bills.map(billCard).join(''):'<div class="empty">いま請求はないよ</div>';
   $('m-important').innerHTML=d.important.length?d.important.map(impCard).join(''):'<div class="empty">いま大事なものはないよ</div>';
 }
@@ -200,9 +122,9 @@ async function loadMail(){
     window.MAIL=JSON.parse(new TextDecoder().decode(pt));
     $('upd').textContent=window.MAIL.updated+' 更新';
   }catch(e){$('m-important').innerHTML='<div class="empty">メールを読み込めなかったよ</div>'}
-  renderMail();renderHome();
+  renderAll();
 }
-renderKakei();renderHome();loadMail();
+renderAll();loadMail();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
 </body>
