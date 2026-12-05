@@ -3,32 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#f2f2f7">
 <title>家計兼メールアプリ</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <style>
-  :root{color-scheme:light dark;--bg:#f2f2f5;--card:#fff;--tx:#17171c;--sub:rgba(23,23,28,.55);--line:rgba(23,23,28,.08);--acc:#0a6cff;--out:#e5484d}
-  @media (prefers-color-scheme:dark){:root{--bg:#101013;--card:#1d1d21;--tx:#f2f2f0;--sub:rgba(242,242,240,.55);--line:rgba(242,242,240,.1)}}
+  :root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--tx:#000;--sub:#8e8e93;--sub2:#6e6e73;--line:rgba(60,60,67,.12);--acc:#007aff;--red:#ff3b30;--green:#34c759;--amber:#ff9500}
+  @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#fff;--sub:#8e8e93;--sub2:#aeaeb2;--line:rgba(84,84,88,.35)}}
   *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-  body{font-family:"Optimistic AI VF",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--tx);max-width:560px;margin:0 auto;padding:22px 16px 120px}
-  h1{font-size:22px;font-weight:800;letter-spacing:.01em}
-  .upd{font-size:12px;color:var(--sub)}
-  header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}
-  h2{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--sub);margin:24px 0 10px}
-  .card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-  .lbl{font-size:12px;color:var(--sub)}
-  .amt{font-size:24px;font-weight:800;margin:2px 0}
-  .big{font-size:30px;font-weight:800}
-  .due{font-size:14px;font-weight:700}
-  .subj{font-size:15px;font-weight:600;line-height:1.45}
-  .meta{font-size:12px;color:var(--sub);margin-top:4px}
-  .note{font-size:13px;line-height:1.55;margin-top:6px;opacity:.85}
-  .empty{font-size:14px;color:var(--sub);padding:6px 2px}
-  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-  .btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--tx);font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;cursor:pointer;text-decoration:none}
-  .paid{opacity:.5}
+  body{font-family:-apple-system,"SF Pro Text","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;background:var(--bg);color:var(--tx);max-width:560px;margin:0 auto;padding:14px 16px 120px}
+  header{padding:10px 4px 4px}
+  h1{font-size:32px;font-weight:800;letter-spacing:-.02em}
+  .upd{font-size:13px;color:var(--sub);margin-top:2px}
+  h2{font-size:13px;font-weight:600;color:var(--sub2);text-transform:uppercase;letter-spacing:.04em;margin:26px 4px 8px}
+  /* iOS grouped list */
+  .group{background:var(--card);border-radius:12px;overflow:hidden;margin-bottom:10px}
+  .mrow{display:flex;gap:12px;padding:12px 14px 12px 12px;position:relative}
+  .mrow + .mrow{border-top:.5px solid var(--line);margin-left:64px;padding-left:2px}
+  .mrow + .mrow .avatar{margin-left:-52px}
+  .avatar{width:40px;height:40px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;font-weight:700}
+  .mbody{flex:1;min-width:0}
+  .mline1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .sender{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mdate{font-size:13px;color:var(--sub);flex:none}
+  .subj{font-size:15px;font-weight:500;line-height:1.35;margin-top:1px}
+  .prev{font-size:14px;color:var(--sub);line-height:1.4;margin-top:1px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+  .btn{appearance:none;border:0;background:rgba(0,122,255,.1);color:var(--acc);font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer;text-decoration:none}
+  .btn.gray{background:rgba(120,120,128,.14);color:var(--tx)}
+  .empty{font-size:14px;color:var(--sub);padding:14px 4px}
+  /* invoice-style bill card */
+  .bill{background:var(--card);border-radius:16px;overflow:hidden;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .bill-top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 0}
+  .bill-kind{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--sub)}
+  .chip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(255,59,48,.12);color:var(--red)}
+  .chip.done{background:rgba(52,199,89,.14);color:var(--green)}
+  .bill-amt{display:flex;justify-content:space-between;align-items:flex-end;padding:6px 16px 12px;border-bottom:1px dashed var(--line)}
+  .bill-from{font-size:15px;font-weight:600;line-height:1.4;max-width:60%}
+  .bill-num{font-size:30px;font-weight:800;letter-spacing:-.01em}
+  .bill-num small{font-size:15px;font-weight:700}
+  .kv{display:flex;justify-content:space-between;padding:9px 16px;font-size:14px}
+  .kv + .kv{border-top:.5px solid var(--line)}
+  .kv .k{color:var(--sub)}
+  .kv .v{font-weight:600}
+  .kv .v.due{color:var(--red)}
+  .bill-note{padding:2px 16px 4px;font-size:13px;color:var(--sub2);line-height:1.5}
+  .bill-btns{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 14px}
+  .bill.paid{opacity:.55}
+  /* glass tab bar */
   #tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));width:min(320px,calc(100vw - 32px));height:62px;border-radius:999px;background:rgba(255,255,255,.55);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.5);box-shadow:0 10px 30px rgba(0,0,0,.18);display:flex;z-index:10;touch-action:none}
   @media (prefers-color-scheme:dark){#tabbar{background:rgba(40,40,46,.55);border-color:rgba(255,255,255,.14)}}
   #pill{position:absolute;top:5px;left:0;height:52px;border-radius:999px;background:rgba(255,255,255,.75);box-shadow:0 4px 14px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.8);will-change:transform}
@@ -40,20 +63,21 @@
 </style>
 </head>
 <body>
-<header><h1>家計兼メールアプリ</h1><span class="upd" id="upd"></span></header>
+<header><h1>家計兼メールアプリ</h1><div class="upd" id="upd"></div></header>
 
 <section id="sec-home" class="on">
-  <div class="card" id="h-next"></div>
-  <h2>支払い予定</h2>
+  <h2>次の支払い</h2>
+  <div id="h-next"></div>
+  <h2>請求</h2>
   <div id="h-bills"></div>
-  <h2>大事なもの（最新）</h2>
+  <h2>大事なメール</h2>
   <div id="h-important"></div>
 </section>
 
 <section id="sec-mail">
   <h2>請求</h2>
   <div id="m-bills"></div>
-  <h2>大事なもの</h2>
+  <h2>大事なメール</h2>
   <div id="m-important"></div>
 </section>
 
@@ -84,17 +108,34 @@ window.addEventListener('resize',layoutPill);layoutPill();requestAnimationFrame(
 /* ---------- paid state (this device only) ---------- */
 let paidMap={};try{paidMap=JSON.parse(localStorage.getItem('daiji-paid-v1')||'{}')}catch(e){paidMap={}}
 const savePaid=()=>localStorage.setItem('daiji-paid-v1',JSON.stringify(paidMap));
-/* ---------- mail (encrypted data) ---------- */
+/* ---------- rendering ---------- */
+const AV_COLORS=['#007aff','#34c759','#ff9500','#af52de','#ff6482','#5ac8fa','#5856d6','#ff3b30'];
+function avColor(name){let h=0;for(const c of (name||'?'))h=(h*31+c.charCodeAt(0))>>>0;return AV_COLORS[h%AV_COLORS.length]}
 function fmtAmt(a){if(!a)return'';const n=a.toString().replace(/[^\d]/g,'');return n?yen(n):a}
+function amtHtml(a){const f=fmtAmt(a);if(!f)return'';const m=f.match(/^¥(.+)$/);return m?`<div class="bill-num"><small>¥</small>${m[1]}</div>`:`<div class="bill-num">${esc(f)}</div>`}
 function gmailBtn(it){return (it.id&&!it.id.startsWith('au:'))?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${it.id}" target="_blank" rel="noopener">Gmailで開く</a>`:''}
 function linkBtns(it){return (it.links||[]).map(l=>`<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||'開く')}</a>`).join('')}
 function billCard(b){
   const paid=!!paidMap[b.id];
-  return `<div class="card ${paid?'paid':''}"><div class="subj">${esc(b.subject)}</div><div class="amt">${esc(fmtAmt(b.amount))}</div><div class="due">${b.due?esc(b.due)+' 支払い':''}</div>${b.note?`<div class="note">${esc(b.note)}</div>`:''}<div class="meta">${esc(b.date)} ・ ${esc(b.from)}</div><div class="btns">${gmailBtn(b)}${linkBtns(b)}<button class="btn" data-paid="${esc(b.id)}">${paid?'支払い済み ✓':'支払い済みにする'}</button></div></div>`;
+  return `<div class="bill ${paid?'paid':''}">
+    <div class="bill-top"><span class="bill-kind">請求書</span><span class="chip ${paid?'done':''}">${paid?'支払い済み':'未払い'}</span></div>
+    <div class="bill-amt"><div class="bill-from">${esc(b.from)}</div>${amtHtml(b.amount)}</div>
+    ${b.due?`<div class="kv"><span class="k">支払日</span><span class="v due">${esc(b.due)}</span></div>`:''}
+    <div class="kv"><span class="k">件名</span><span class="v" style="text-align:right;max-width:65%">${esc(b.subject)}</span></div>
+    <div class="kv"><span class="k">受信日</span><span class="v">${esc(b.date)}</span></div>
+    ${b.note?`<div class="bill-note">${esc(b.note)}</div>`:''}
+    <div class="bill-btns">${gmailBtn(b)}${linkBtns(b)}<button class="btn gray" data-paid="${esc(b.id)}">${paid?'未払いに戻す':'支払い済みにする'}</button></div>
+  </div>`;
 }
-function impCard(it){
+function mailRow(it){
+  const initial=esc((it.from||'?').trim().charAt(0).toUpperCase()||'?');
   const btns=gmailBtn(it)+linkBtns(it);
-  return `<div class="card"><div class="subj">${esc(it.subject)}</div>${it.note?`<div class="note">${esc(it.note)}</div>`:''}<div class="meta">${esc(it.date)} ・ ${esc(it.from)}</div>${btns?`<div class="btns">${btns}</div>`:''}</div>`;
+  return `<div class="mrow"><div class="avatar" style="background:${avColor(it.from)}">${initial}</div><div class="mbody">
+    <div class="mline1"><span class="sender">${esc(it.from)}</span><span class="mdate">${esc(it.date)}</span></div>
+    <div class="subj">${esc(it.subject)}</div>
+    ${it.note?`<div class="prev">${esc(it.note)}</div>`:''}
+    ${btns?`<div class="btns">${btns}</div>`:''}
+  </div></div>`;
 }
 document.addEventListener('click',e=>{
   const p=e.target.closest('[data-paid]');if(p){paidMap[p.dataset.paid]=!paidMap[p.dataset.paid];savePaid();renderAll()}
@@ -103,12 +144,14 @@ function renderAll(){
   const d=window.MAIL||{bills:[],important:[]};
   const unpaid=d.bills.filter(b=>!paidMap[b.id]);
   const next=unpaid[0]||d.bills[0];
-  $('h-next').innerHTML=next?`<div class="lbl">次の支払い</div><div class="subj" style="margin-top:6px">${esc(next.subject)}</div><div class="big">${esc(fmtAmt(next.amount))}</div><div class="due">${next.due?esc(next.due)+' 支払い':''}</div>`:'<div class="empty">いま支払い予定はないよ</div>';
-  $('h-bills').innerHTML=d.bills.length?d.bills.map(billCard).join(''):'<div class="empty">いま支払い予定はないよ</div>';
-  $('h-important').innerHTML=d.important.length?d.important.slice(0,2).map(impCard).join(''):'<div class="empty">いま大事なものはないよ</div>';
+  $('h-next').innerHTML=next?billCard(next):'<div class="empty">いま支払い予定はないよ</div>';
+  $('h-bills').innerHTML=d.bills.length?d.bills.map(billCard).join(''):'<div class="empty">いま請求はないよ</div>';
+  const imp=d.important.length?`<div class="group">${d.important.slice(0,2).map(mailRow).join('')}</div>`:'<div class="empty">いま大事なものはないよ</div>';
+  $('h-important').innerHTML=imp;
   $('m-bills').innerHTML=d.bills.length?d.bills.map(billCard).join(''):'<div class="empty">いま請求はないよ</div>';
-  $('m-important').innerHTML=d.important.length?d.important.map(impCard).join(''):'<div class="empty">いま大事なものはないよ</div>';
+  $('m-important').innerHTML=d.important.length?`<div class="group">${d.important.map(mailRow).join('')}</div>`:'<div class="empty">いま大事なものはないよ</div>';
 }
+/* ---------- encrypted mail data ---------- */
 function b64(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
 function b64url(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return b64(s)}
 async function loadMail(){
