@@ -170,12 +170,12 @@ function fmtAmt(a){if(!a)return'';const n=a.toString().replace(/[^\d]/g,'');retu
 function billCard(b){
   const paid=!!paidMap[b.id];
   const links=(b.links||[]).map(l=>`<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||'開く')}</a>`).join('');
-  const gmail=b.id?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${b.id}" target="_blank" rel="noopener">Gmailで開く</a>`:'';
+  const gmail=(b.id&&!b.id.startsWith('au:'))?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${b.id}" target="_blank" rel="noopener">Gmailで開く</a>`:'';
   return `<div class="card ${paid?'paid':''}"><div class="subj">${esc(b.subject)}</div><div class="amt">${esc(fmtAmt(b.amount))}</div><div class="due">${b.due?esc(b.due)+' 支払い':''}</div>${b.note?`<div class="note">${esc(b.note)}</div>`:''}<div class="meta">${esc(b.date)} ・ ${esc(b.from)}</div><div class="btns">${gmail}${links}<button class="btn" data-paid="${esc(b.id)}">${paid?'支払い済み ✓':'支払い済みにする'}</button><button class="btn" data-rec="${esc(b.id)}">家計に記録</button></div></div>`;
 }
 function impCard(it){
   const links=(it.links||[]).map(l=>`<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||'開く')}</a>`).join('');
-  const gmail=it.id?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${it.id}" target="_blank" rel="noopener">Gmailで開く</a>`:'';
+  const gmail=(it.id&&!it.id.startsWith('au:'))?`<a class="btn" href="https://mail.google.com/mail/u/0/#inbox/${it.id}" target="_blank" rel="noopener">Gmailで開く</a>`:'';
   return `<div class="card"><div class="subj">${esc(it.subject)}</div>${it.note?`<div class="note">${esc(it.note)}</div>`:''}<div class="meta">${esc(it.date)} ・ ${esc(it.from)}</div>${(gmail||links)?`<div class="btns">${gmail}${links}</div>`:''}</div>`;
 }
 document.addEventListener('click',e=>{
