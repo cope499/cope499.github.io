@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="theme-color" content="#0b0d16" />
+<meta name="theme-color" content="#000000" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -47,7 +47,6 @@
             <button type="button" class="heroPlaceholder" id="heroPlaceholder" aria-label="車の画像をアップロード">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5"/><path d="m6.5 10.5 5.5-5.5 5.5 5.5"/><path d="M4 19.5h16"/></svg>
               <span class="heroPhText">ここで車の画像をアップロード</span>
-              <span class="heroPhSub">タップして画像を選べます</span>
             </button>
             <div class="heroTop">
               <div>
@@ -90,29 +89,8 @@
         </div>
 
         <div class="glass cardSection">
-          <div class="secTitle cardSecTitle">最近</div>
+          <div class="secTitle cardSecTitle">交換履歴</div>
           <div class="listInner" id="recentBox"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- HISTORY -->
-    <section class="view" id="view-maint">
-      <div class="wrap">
-        <div class="glass distCard">
-          <div class="secTitle" style="margin:0;">走行距離</div>
-          <div class="seg" id="distSeg">
-            <button type="button" data-p="day" class="sel">日</button>
-            <button type="button" data-p="week">週</button>
-            <button type="button" data-p="month">月</button>
-            <button type="button" data-p="year">年</button>
-          </div>
-          <div id="distChart"></div>
-          <div class="distTotal" id="distTotal"></div>
-        </div>
-        <div class="glass cardSection">
-          <div class="secTitle cardSecTitle">購入履歴</div>
-          <div class="listInner" id="purchaseList"></div>
         </div>
       </div>
     </section>
@@ -123,7 +101,6 @@
         <div class="mapBox" id="mapBox">
           <canvas id="fallbackMap"></canvas>
           <div id="leafMap"></div>
-          <div class="mapChip" id="mapChip">軌跡プレビュー</div>
         </div>
         <div class="glass recPanel bare" id="recPanel">
           <div class="recTop" id="recTop" style="display:none;">
@@ -143,11 +120,38 @@
             <button class="btn primary" id="btnRecStop">終了して保存</button>
             <button class="btn danger" id="btnRecDiscard" style="flex:.6;">破棄</button>
           </div>
-          <div class="recNote" id="recNote">記録中はこの画面を開いたままにしてください。</div>
         </div>
-        <div class="glass cardSection">
-          <div class="secTitle cardSecTitle">走行履歴</div>
-          <div class="listInner" id="driveList"></div>
+      </div>
+    </section>
+
+    <!-- AUTOVOLUME（速度連動音量） -->
+    <section class="view" id="view-autovol">
+      <div class="wrap">
+        <div class="glass pad">
+          <div class="avLabel">現在の速度</div>
+          <div class="avSpeedBig"><b id="avSpeed">—</b><span>km/h</span></div>
+          <div class="avState" id="avGpsState">GPS待機中</div>
+          <div class="avVolRow"><span>ボリューム</span><b id="avTargetVol">—</b></div>
+          <input type="range" class="avVolSlider" id="avVolSlider" min="0" max="100" step="1" value="0" aria-label="ボリューム（現在の速度のポイントと前後のポイントに反映）" disabled />
+        </div>
+        <div class="glass pad">
+          <div class="toggleRow"><span>オートボリューム</span><button type="button" class="tgl" id="tglAvEnabled" aria-label="オートボリュームのオン・オフ" aria-pressed="true"></button></div>
+          <div class="toggleRow"><span>前後のポイントへの連動</span><button type="button" class="tgl" id="tglAvLink" aria-label="前後のポイントへの連動のオン・オフ" aria-pressed="true"></button></div>
+        </div>
+        <div class="glass pad">
+          <div class="secTitle" style="margin:0;">速度と音量のカーブ</div>
+          <div class="avPresetHead">
+            <span class="avPresetLabelText">プリセット</span>
+            <button type="button" class="avPresetEditBtn" id="avPresetEditBtn" aria-expanded="false" aria-controls="avPresetEditPanel">編集</button>
+          </div>
+          <div class="avPresetRow" id="avPresets"></div>
+          <div class="avPresetEditPanel" id="avPresetEditPanel">
+            <button type="button" class="avPresetAction" id="avPresetResetSel">選択中のプリセットをリセット</button>
+            <button type="button" class="avPresetAction" id="avPresetResetAll">すべてのプリセットをリセット</button>
+            <button type="button" class="avPresetDel" id="avPresetDel">選択中のプリセットを削除</button>
+          </div>
+          <div id="avChart"></div>
+          <div id="avBands"></div>
         </div>
       </div>
     </section>
@@ -178,16 +182,9 @@
 
         <div class="settingsPage" id="spage-general">
           <div class="glass ssec">
-            <h3>背景</h3>
-            <div class="thumbGrid" id="bgGrid"></div>
-            <button class="upBtn" id="btnBgUpload">画像をアップロード</button>
-          </div>
-          <div class="glass ssec">
             <h3>ヒーロー画像</h3>
-            <div class="guideText">車の画像はアップロードのみ対応しています（プリセットからの選択はありません）。自分の車の写真でも、AIで生成した画像でも設定できます。</div>
             <button class="upBtn" id="btnHeroUpload">画像をアップロード</button>
             <div class="field"><label>AI画像生成プロンプト</label><textarea id="aiPromptText">この車の画像をもとに、マイカー管理アプリで使用する、かっこいい車の画像を生成して欲しい。斜め前からの角度で、背景は無機質の黒いテーマ。ディテールは任せる。サイズは3:2。</textarea></div>
-            <div class="guideText">ChatGPTに自分の車の写真を添付してこのプロンプトを送ると、ヒーロー画像用の画像を生成できます。生成された画像は上の「画像をアップロード」から設定してください。プロンプトはコピー前に編集できます。</div>
             <div class="field"><label>カスタム指示（任意）</label><input id="aiPromptCustom" type="text" placeholder="例）ホイールの色を黒に変えて" /></div>
             <div class="recBtns"><button class="btn primary" id="btnCopyPrompt" style="flex:1;">プロンプトをコピー</button></div>
           </div>
@@ -202,6 +199,20 @@
           </div>
         </div>
 
+        <div class="settingsPage" id="spage-trips">
+          <div class="glass distCard">
+            <div class="secTitle" style="margin:0;">走行距離</div>
+            <div class="seg" id="distSeg">
+              <button type="button" data-p="day" class="sel">日</button>
+              <button type="button" data-p="week">週</button>
+              <button type="button" data-p="month">月</button>
+              <button type="button" data-p="year">年</button>
+            </div>
+            <div id="distChart"></div>
+            <div class="distTotal" id="distTotal"></div>
+          </div>
+        </div>
+
         <div class="settingsPage" id="spage-exchange">
           <div class="glass listCard" id="exchangeList"></div>
         </div>
@@ -210,12 +221,10 @@
           <div class="glass ssec">
             <h3>走行記録</h3>
             <div class="toggleRow"><span>アプリを開いたら自動で記録開始</span><button type="button" class="tgl" id="tglAutoRec" aria-label="アプリを開いたら自動で記録開始" aria-pressed="false"></button></div>
-            <div class="recNote on">オンにすると、アプリを開いたときに走行のGPS記録を自動で開始します。既定はオフです。</div>
           </div>
           <div class="glass ssec">
             <h3>軌跡の吸着（Valhalla）</h3>
             <div class="field"><label>吸着サーバーURL</label><input id="setSnapUrl" type="url" inputmode="url" autocomplete="off" placeholder="http://example:8002" /></div>
-            <div class="recNote on">設定すると、走行履歴の軌跡表示に自前Valhallaサーバーの吸着（マップマッチング）結果を使います。未設定・接続できないときは生のGPS軌跡を表示します。このURLは軌跡表示専用で、走行距離の記録と履歴タブの日別グラフは、URLが未設定でもGPS記録を保存すればそのまま反映されます。記録データ自体は生GPSのまま保持されます。</div>
           </div>
           <div class="glass ssec">
             <h3>データ</h3>
@@ -226,37 +235,11 @@
           </div>
         </div>
 
-        <div class="settingsPage" id="spage-guide">
-          <div class="glass ssec">
-            <h3>走行の記録</h3>
-            <div class="guideText">「ドライブ」タブで <b>記録開始</b> を押すとGPS記録が始まります。走り終わったら <b>終了して保存</b> で履歴に残ります。記録中はこの画面を開いたままにしてください。保存した走行は履歴から軌跡を地図で確認でき、走った距離は「履歴」タブの日別グラフにも自動で入ります。途中でアプリが閉じてしまった場合も、そこまで保存された距離はその日の分としてグラフに集計されます。</div>
-          </div>
-          <div class="glass ssec">
-            <h3>走行距離</h3>
-            <div class="guideText">走行を保存すると、GPSで測った距離が走行距離に加算されます。GPSの計測には誤差があるため、実際のメーターとズレることがあります。ズレていた場合は、ホームの <b>手動で入力</b> から正しい距離を入力して修正できます。</div>
-          </div>
-          <div class="glass ssec">
-            <h3>整備インジケーター</h3>
-            <div class="guideText">ホームのリングは、交換からの走行距離や経過日数の目安です。交換したらインジケーターをタップして <b>交換した</b> を押し、出てきたシートで日付・銘柄・費用などを入力して <b>登録</b> するとゲージが更新されます（過去の日付でも登録できます）。項目の追加は「＋ 整備を追加」から、交換間隔の変更は「車両・整備」ページでできます。</div>
-          </div>
-          <div class="glass ssec">
-            <h3>履歴と購入の記録</h3>
-            <div class="guideText">「履歴」タブの上部には、走行記録から集計した走行距離のグラフが日／週／月／年で切り替えて表示されます。グラフは横にスクロールでき、過去の分もそのまま遡って見られます。その下の <b>購入履歴</b> には、買ったものと交換で購入したものが時系列で一緒に並びます。右下の＋ボタンからは、買ったものを自由に入力して購入記録として登録できます（購入の登録ではインジケーターはリセットされません）。交換だけを整備の項目で見たいときは、メニューの <b>交換履歴</b> から一覧を開けます。一覧の項目をタップすると編集・削除ができます。</div>
-          </div>
-          <div class="glass ssec">
-            <h3>見た目と車両情報</h3>
-            <div class="guideText">左上のボタンから開くメニューで、テーマ（ライト／ダーク）の切替ができます。背景やヒーロー画像、インジケーターの色は「設定」ページ、車名・年式・スペックなどの表示内容は「車両・整備」ページで変更できます。</div>
-          </div>
-        </div>
 
       </div>
     </section>
   </div>
 </div>
-
-<button class="fab" id="fabAdd" aria-label="購入を記録">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-</button>
 
 <button id="menuBtn" aria-label="設定メニュー">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M5.5 9h13M5.5 15h13"/></svg>
@@ -280,9 +263,10 @@
     <nav class="dNav" aria-label="設定カテゴリ">
       <button class="dNavBtn" type="button" data-spage="general"><span class="dIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="grow"><span class="t1">設定</span></span></button>
       <button class="dNavBtn" type="button" data-spage="vehicle"><span class="dIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span class="grow"><span class="t1">車両・整備</span></span></button>
+      <button class="dNavBtn" type="button" data-spage="trips"><span class="dIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M7 20v-6"/><path d="M12 20V6"/><path d="M17 20v-9"/></svg></span><span class="grow"><span class="t1">走行の記録</span></span></button>
       <button class="dNavBtn" type="button" data-spage="exchange"><span class="dIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span><span class="grow"><span class="t1">交換履歴</span></span></button>
       <button class="dNavBtn" type="button" data-spage="record"><span class="dIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span><span class="grow"><span class="t1">記録・データ</span></span></button>
-      <button class="dNavBtn" type="button" data-spage="guide"><span class="dIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span class="grow"><span class="t1">使い方</span></span></button>
+      <button class="dNavBtn" type="button" id="btnOpenOnboard"><span class="dIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2"/></svg></span><span class="grow"><span class="t1">初期設定</span></span></button>
     </nav>
   </div>
 </aside>
@@ -303,9 +287,9 @@
 </svg>
 <nav id="tabbar" aria-label="メインタブ">
   <span class="tab-ind" id="tabInd" aria-hidden="true"><span class="tab-ind-in"></span></span>
-  <button type="button" class="tabbtn" data-tab="home" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 3l8 7.5"/><path d="M6 9.5V21h12V9.5"/></svg><span>ホーム</span></button>
-  <button type="button" class="tabbtn" data-tab="maint" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M7 20v-6"/><path d="M12 20V6"/><path d="M17 20v-9"/></svg><span>履歴</span></button>
-  <button type="button" class="tabbtn" data-tab="drive" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3 3 0 0 0 0-6h-4.5a3 3 0 0 1 0-6H13"/></svg><span>走行</span></button>
+  <button type="button" class="tabbtn" data-tab="home" aria-selected="true" aria-label="ホーム"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 3l8 7.5"/><path d="M6 9.5V21h12V9.5"/></svg></button>
+  <button type="button" class="tabbtn" data-tab="drive" aria-selected="false" aria-label="走行"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3 3 0 0 0 0-6h-4.5a3 3 0 0 1 0-6H13"/></svg></button>
+  <button type="button" class="tabbtn" data-tab="autovol" aria-selected="false" aria-label="オートボリューム"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>
 </nav>
 
 <!-- odometer sheet -->
@@ -314,7 +298,6 @@
   <div class="shead"><b>走行距離</b><button data-close>閉じる</button></div>
   <div class="sheetScroll">
     <div class="field"><label>走行距離（km）</label><input id="odoInput" type="number" inputmode="numeric" min="0" /></div>
-    <div class="recNote on">走行を保存すると、GPSで測った距離が走行距離に加算されます。</div>
     <div class="sheetBtns"><button class="btn primary" id="btnOdoSave">保存</button></div>
   </div>
 </div></div>
@@ -334,20 +317,6 @@
     <div class="field"><label>メモ</label><textarea id="mMemo" placeholder="任意"></textarea></div>
     <div class="sheetBtns"><button class="btn primary" id="btnMaintSave">保存</button></div>
     <div class="sheetBtns" id="maintDeleteRow" style="display:none;"><button class="btn danger" id="btnMaintDelete">この記録を削除</button></div>
-  </div>
-</div></div>
-
-<!-- purchase sheet -->
-<div class="sheetWrap" id="sheetPurchase"><div class="bk"></div><div class="sheet">
-  <div class="grab"></div>
-  <div class="shead"><b id="purchaseSheetTitle">購入を記録</b><button data-close>閉じる</button></div>
-  <div class="sheetScroll">
-    <div class="field"><label>買ったもの</label><input id="pName" type="text" placeholder="例）車用ワックス" autocomplete="off" /></div>
-    <div class="field"><label>購入日</label><input id="pDate" type="date" /></div>
-    <div class="field"><label>費用（円）</label><input id="pCost" type="number" inputmode="numeric" min="0" placeholder="任意" /></div>
-    <div class="field"><label>メモ</label><textarea id="pMemo" placeholder="任意"></textarea></div>
-    <div class="sheetBtns"><button class="btn primary" id="btnPurchaseSave">保存</button></div>
-    <div class="sheetBtns" id="purchaseDeleteRow" style="display:none;"><button class="btn danger" id="btnPurchaseDelete">この記録を削除</button></div>
   </div>
 </div></div>
 
@@ -399,8 +368,61 @@
   <div class="recBtns"><button class="btn" id="cfCancel">キャンセル</button></div>
 </div></div>
 
+<!-- 初期設定スライド: 初回起動時に表示し、サイドバーの「初期設定」からも開き直せる。
+     スライドを送りながら、位置情報の許可／Bluetooth機器の登録／自動制御のON・OFF／完了 の4枚で設定を済ませる。
+     音量カーブの段階設定はここには出さない（オートボリュームタブ側で設定する） -->
+<div id="onboard" role="dialog" aria-modal="true" aria-label="初期設定">
+  <div class="obInner">
+    <div class="obTop">
+      <div class="obStep" id="obStepLabel">1 / 4</div>
+      <button type="button" class="obSkip" id="obSkip">スキップ</button>
+    </div>
+    <div class="obProg"><i id="obProgFill"></i></div>
+    <div class="obTrackWrap">
+      <div class="obTrack" id="obTrack">
+        <section class="obSlide">
+          <div class="obIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s-7.2-5.7-7.2-11.2a7.2 7.2 0 0 1 14.4 0C19.2 15.8 12 21.5 12 21.5z"/><circle cx="12" cy="10.2" r="2.7"/></svg></div>
+          <div class="obTitle">位置情報を許可してください</div>
+          <p class="obBody">走行の記録と、速度に合わせた音量調整には<b>位置情報</b>が必要です。取得した位置情報は、この端末の中でのみ使われます。</p>
+          <div class="obState" id="obLocState">まだ許可されていません</div>
+          <div class="recBtns" style="margin-top:14px;"><button type="button" class="btn primary" id="obBtnLoc" style="flex:1;">位置情報を許可する</button></div>
+        </section>
+        <section class="obSlide">
+          <div class="obIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div>
+          <div class="obTitle">Bluetooth機器を登録してください</div>
+          <p class="obBody">車のBluetooth機器を<b>接続した状態</b>で、下のボタンから登録してください。登録した機器に接続している間だけオートボリュームが働き、ほかの機器では作動しません。</p>
+          <div class="obState" id="obBtState">未登録</div>
+          <div class="recBtns" style="margin-top:14px;"><button type="button" class="btn primary" id="obBtnBt" style="flex:1;">接続中の機器を登録</button></div>
+          <button type="button" class="obTextBtn" id="obBtnBtDel" style="display:none;">登録を削除</button>
+        </section>
+        <section class="obSlide">
+          <div class="obIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></div>
+          <div class="obTitle">オートボリュームを使いますか</div>
+          <p class="obBody">オンにすると、GPSで測った速度に応じて音量が自動で切り替わります。速度帯ごとの音量は、あとから<b>オートボリュームタブ</b>で細かく設定できます。</p>
+          <div class="toggleRow obToggleRow"><span>オートボリューム</span><button type="button" class="tgl" id="tglObAv" aria-label="オートボリュームのオン・オフ" aria-pressed="true"></button></div>
+        </section>
+        <section class="obSlide">
+          <div class="obIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.2 12.4 2.6 2.6 5-5.4"/></svg></div>
+          <div class="obTitle">準備ができました</div>
+          <p class="obBody">初期設定は以上です。設定はあとからいつでも変更でき、サイドバーの<b>初期設定</b>からこの画面を開き直すこともできます。</p>
+          <div class="obSummary" id="obSummary"></div>
+        </section>
+      </div>
+    </div>
+    <div class="obFoot">
+      <button type="button" class="obBack" id="obBack">戻る</button>
+      <div class="obDots" id="obDots">
+        <button type="button" aria-label="1枚目へ"></button>
+        <button type="button" aria-label="2枚目へ"></button>
+        <button type="button" aria-label="3枚目へ"></button>
+        <button type="button" aria-label="4枚目へ"></button>
+      </div>
+      <button type="button" class="obNext" id="obNext">次へ</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
-<input type="file" id="fileBg" class="hiddenFile" accept="image/*" />
 <input type="file" id="fileHero" class="hiddenFile" accept="image/*" />
 <input type="file" id="fileDrivePhoto" class="hiddenFile" accept="image/*" />
 

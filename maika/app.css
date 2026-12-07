@@ -1,18 +1,23 @@
 
 :root{
   --accent:#9aa0a6;
-  --onink:#14151c;
-  --ink:#f4f4f7; --ink2:rgba(244,244,247,.64); --ink3:rgba(244,244,247,.42);
-  --glass:rgba(24,26,40,.20); --glass2:rgba(24,26,40,.14);
-  --stroke:rgba(255,255,255,.22); --hair:rgba(255,255,255,.14);
-  --field:rgba(255,255,255,.07);
+  --onink:#111111;
+  --ink:#f5f5f5; --ink2:rgba(245,245,245,.64); --ink3:rgba(245,245,245,.42);
+  /* ダークは真っ黒 #000 を基調に、面は無彩色の半透明グレー＋すりガラスぼかしで後ろを透かす。
+     青み（ネイビー）を排し、R=G=B のニュートラルグレーで統一する */
+  --glass:rgba(18,18,18,.52); --glass2:rgba(28,28,28,.44);
+  --stroke:rgba(255,255,255,.16); --hair:rgba(255,255,255,.10);
+  --field:rgba(28,28,28,.52);
   --danger:#ff5a4e;
   --scrim:rgba(0,0,0,.42);
-  --sheet:rgba(52,54,80,.16);
-  /* ダーク時のドロワー地色は真っ黒。設定ページの背景もこの色に揃える */
-  --drawer:#000000;
-  --plain-bg:#0c0e15;
-  --plain-hero:#181b28;
+  --sheet:rgba(18,18,18,.68);
+  /* ダイアログ専用の不透明な面: コンテンツのカードは面を持たないが、モーダルだけは
+     スクリムの上で読めるよう地色を残す */
+  --panel:#141414;
+  /* ダーク時のドロワー地色は半透明の黒。設定ページの背景もこの色に揃える */
+  --drawer:rgba(0,0,0,.62);
+  --plain-bg:#000000;
+  --plain-hero:#000000;
   --push:0px;
   --cr:52px;
   --crr:0px; /* 現在の角丸半径: 開き具合に比例して --push と同じフレームで更新される */
@@ -22,9 +27,9 @@
 /* シェル固定（カーナビ1 v42方式）: html/body はビューポートに固定して一切スクロールさせない。
    overflow-x のみの指定だと overflow-y が auto に化けて html 自身がスクローラーになるため両軸 hidden。
    スクロールは .view の内側だけで起こす。 */
-html{overscroll-behavior:none; overflow:hidden; height:100%; touch-action:manipulation; background:#07080f;}
+html{overscroll-behavior:none; overflow:hidden; height:100%; touch-action:manipulation; background:#000000;}
 body{
-  margin:0; height:100%; height:100vh; height:100dvh; height:100lvh; overflow:hidden; background:#07080f;
+  margin:0; height:100%; height:100vh; height:100dvh; height:100lvh; overflow:hidden; background:#000000;
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
   color:var(--ink);
   -webkit-user-select:none; user-select:none;
@@ -55,14 +60,20 @@ img{display:block; max-width:100%;}
    効かず撤去した。シェルの高さは bottom 依存ではなく 100lvh（最大ビューポート高）で固定し、
    万一レイアウトビューポートが縮んでも下端まで届くようにする。
    コンテンツ側は .view の padding や各要素の env(safe-area-inset-top) でステータスバーから逃がす */
-#bg{position:fixed; left:0; right:0; top:0; height:100lvh; z-index:0; background:#07080f center/cover no-repeat; transition:opacity .4s,transform .28s cubic-bezier(.32,.72,.24,1),border-top-left-radius .28s cubic-bezier(.32,.72,.24,1),border-bottom-left-radius .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push)); border-top-left-radius:var(--crr); border-bottom-left-radius:var(--crr);}
-#bgShade{position:fixed; left:0; right:0; top:0; height:100lvh; z-index:1; background:linear-gradient(180deg,rgba(4,5,10,.34),rgba(4,5,10,.55)); pointer-events:none; transition:transform .28s cubic-bezier(.32,.72,.24,1),border-top-left-radius .28s cubic-bezier(.32,.72,.24,1),border-bottom-left-radius .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push)); border-top-left-radius:var(--crr); border-bottom-left-radius:var(--crr);}
+#bg{position:fixed; left:0; right:0; top:0; height:100lvh; z-index:0; background:#000000 center/cover no-repeat; transition:opacity .4s,transform .28s cubic-bezier(.32,.72,.24,1),border-top-left-radius .28s cubic-bezier(.32,.72,.24,1),border-bottom-left-radius .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push)); border-top-left-radius:var(--crr); border-bottom-left-radius:var(--crr);}
+#bgShade{position:fixed; left:0; right:0; top:0; height:100lvh; z-index:1; background:linear-gradient(180deg,rgba(0,0,0,.34),rgba(0,0,0,.55)); pointer-events:none; transition:transform .28s cubic-bezier(.32,.72,.24,1),border-top-left-radius .28s cubic-bezier(.32,.72,.24,1),border-bottom-left-radius .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push)); border-top-left-radius:var(--crr); border-bottom-left-radius:var(--crr);}
 /* 無地: 画像なしの単色。色はテーマ連動の変数で切り替え、陰影グラデーションも重ねない */
 #bg.plain{background-image:none !important; background-color:var(--plain-bg);}
 #bgShade.plain{background:none !important;}
 .heroPhoto.plain{background:var(--plain-hero);}
 .heroPhoto.plain img,.heroPhoto.plain .veil{display:none;}
 .plainThumb{position:absolute; inset:0; display:block; background:var(--plain-hero);}
+.plainThumbLight{background:#ffffff; border:1px solid #e3e3e8;}
+.plainThumbDark{background:#000000;}
+.bgSubHead{font-size:13.5px; font-weight:800; color:var(--ink); margin:16px 0 8px; display:flex; align-items:center; gap:8px;}
+.bgSubHead:first-of-type{margin-top:10px;}
+.bgThemeBadge{font-size:11px; font-weight:700; border:1px solid var(--hair); border-radius:999px; padding:2px 8px; color:var(--ink2); background:var(--glass2); letter-spacing:.02em;}
+.bgCurrentNote{font-size:11.5px; color:var(--ink2); font-weight:600;}
 
 /* ---------- layout ---------- */
 #app{position:fixed; inset:0; height:100lvh; z-index:2; display:flex; flex-direction:column; transition:transform .28s cubic-bezier(.32,.72,.24,1),border-top-left-radius .28s cubic-bezier(.32,.72,.24,1),border-bottom-left-radius .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push)); border-top-left-radius:var(--crr); border-bottom-left-radius:var(--crr);}
@@ -70,6 +81,14 @@ img{display:block; max-width:100%;}
    JS が同じフレームで更新するので、角丸の変化と右へのスライドは必ず同時に始まり同時に進む。
    dopen は角のはみ出しを切り取る overflow の切り替えだけに使う */
 html.dopen #app{overflow:hidden;}
+/* ダークモード時: サイドバーを開くと、メイン画面全体に均一なハイライトを入れる。
+   段階的なグラデーションは使わず一様な明るさにし、濃さだけを開き具合
+   （--edge = 0..1。JS の setPushPx が --push と同じフレームで更新する）に比例させる。
+   ハイライトはメイン画面側にだけ掛かるので、サイドバーとの境目は明るさの差で分かる。
+   ライトモードでは出さない */
+#app::after{content:""; position:absolute; inset:0; z-index:30; pointer-events:none; opacity:0;}
+html:not([data-theme="light"]) #app::after{opacity:var(--edge,0);
+  background:rgba(255,255,255,.13);}
 /* ドロワーのドラッグ中はメイン画面・背景・タブバーの遷移を止めて指に追従させる */
 html.ddrag #app,html.ddrag #bg,html.ddrag #bgShade,html.ddrag #tabbar,html.ddrag .fab,html.ddrag #menuBtn{transition:none !important;}
 #views{flex:1; position:relative; overflow:hidden;}
@@ -77,20 +96,26 @@ html.ddrag #app,html.ddrag #bg,html.ddrag #bgShade,html.ddrag #tabbar,html.ddrag
 .view::-webkit-scrollbar{display:none; width:0; height:0;}
 .view.on{display:block;}
 /* 縦スクロールは許可し、自然な縦レイアウトにする。横方向のはみ出しは全ビューで出さない */
-.wrap{max-width:640px; width:100%; min-width:0; margin:0 auto; display:flex; flex-direction:column; gap:10px;}
+.wrap{max-width:640px; width:100%; min-width:0; margin:0 auto; display:flex; flex-direction:column; gap:14px;}
 .wrap > *{min-width:0; max-width:100%;}
 
+/* カードの面は廃止: 塗り・ぼかし・影は持たず、無地の上にそのまま置く。
+   セクションの区切りは四角い枠線ではなく、積み重なったセクションの間に引く
+   水平線（上端の1pxヘアライン）だけで示す。縦線・角丸の枠は使わない */
 .glass{
-  background:var(--glass);
-  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);
-  border:1px solid var(--stroke); border-radius:26px;
-  box-shadow:0 10px 26px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 12px rgba(255,255,255,.02);
+  background:transparent;
+  border:0;
+  box-shadow:none;
 }
-.pad{padding:16px;}
+.wrap > * + .glass,
+.settingsPage > .glass + .glass{
+  border-top:1px solid var(--hair);
+}
+.pad{padding:18px 16px;}
 
 /* ---------- hero (旧レイアウト: 写真＋下帯の2段構成) ---------- */
-.hero{position:relative; overflow:hidden; border-radius:26px; border:1px solid rgba(255,255,255,.20); box-shadow:0 14px 34px rgba(0,0,0,.38); background:#101623; display:flex; flex-direction:column; flex:none;}
-.heroPhoto{position:relative; flex:none; height:clamp(136px,23.5dvh,206px); overflow:hidden; background:#1a2231;}
+.hero{position:relative; overflow:hidden; background:#000000; display:flex; flex-direction:column; flex:none;}
+.heroPhoto{position:relative; flex:none; height:clamp(136px,23.5dvh,206px); overflow:hidden; background:#000000;}
 .heroPhoto img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
 /* 車画像（ヒーロー）はアップロードのみ: 未設定時は画像の代わりにプレースホルダを出し、
    タップでそのままアップロードを選べるようにする。地色は無地ヒーローと同じ変数でテーマ連動 */
@@ -99,20 +124,18 @@ html.ddrag #app,html.ddrag #bg,html.ddrag #bgShade,html.ddrag #tabbar,html.ddrag
 .heroPlaceholder{position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; width:100%; padding:30px 16px 12px; color:#fff; cursor:pointer;}
 .heroPlaceholder svg{width:32px; height:32px; opacity:.92; filter:drop-shadow(0 1px 4px rgba(0,0,0,.35));}
 .heroPhText{font-size:15px; font-weight:800; letter-spacing:.02em; text-shadow:0 1px 5px rgba(0,0,0,.45); text-align:center;}
-.heroPhSub{font-size:11.5px; color:rgba(255,255,255,.78); text-shadow:0 1px 4px rgba(0,0,0,.45); text-align:center;}
 html[data-theme="light"] .heroPlaceholder{color:#1a1b21;}
 html[data-theme="light"] .heroPlaceholder svg{filter:none;}
 html[data-theme="light"] .heroPhText{color:#1a1b21; text-shadow:none;}
-html[data-theme="light"] .heroPhSub{color:rgba(26,27,33,.62); text-shadow:none;}
 html[data-theme="light"] .heroPhoto.nohero .heroKicker{color:rgba(26,27,33,.72); text-shadow:none;}
 html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow:none;}
-.heroPhoto .veil{position:absolute; inset:0; background:linear-gradient(180deg,rgba(6,8,14,.38) 0%,rgba(6,8,14,0) 46%,rgba(6,8,14,0) 78%,rgba(6,8,14,.20) 100%); pointer-events:none;}
+.heroPhoto .veil{position:absolute; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.38) 0%,rgba(0,0,0,0) 46%,rgba(0,0,0,0) 78%,rgba(0,0,0,.20) 100%); pointer-events:none;}
 .heroTop{position:absolute; top:0; left:0; right:0; z-index:2; display:flex; align-items:flex-start; justify-content:space-between; padding:13px 16px 0;}
 .heroTop > div{min-width:0;}
 .heroModel{overflow-wrap:anywhere;}
 .heroKicker{font-size:11px; font-weight:700; letter-spacing:.38em; color:rgba(255,255,255,.92); text-shadow:0 1px 5px rgba(0,0,0,.55);}
 .heroModel{font-family:"Exo",-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif; font-size:31px; font-weight:300; letter-spacing:.14em; line-height:1.04; color:#fff; text-shadow:0 1px 8px rgba(0,0,0,.55); margin-top:2px;}
-.heroBand{position:relative; flex:none; background:rgba(10,14,22,.96); padding:11px 16px 12px; color:#fff;}
+.heroBand{position:relative; flex:none; background:#000000; padding:11px 16px 12px; color:#fff;}
 .heroBand::before{content:""; position:absolute; left:22px; right:22px; top:0; height:2.5px; border-radius:99px; background:#e63329; box-shadow:0 0 8px rgba(230,51,41,.55);}
 .heroBandTitle{display:flex; align-items:baseline; gap:9px; flex-wrap:wrap;}
 .heroBandTitle b{font-size:20px; font-weight:800; letter-spacing:.01em;}
@@ -120,21 +143,19 @@ html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow
 .specLine{margin-top:6px; font-size:13px; font-weight:600; letter-spacing:.05em; line-height:1.55; color:rgba(255,255,255,.78); overflow-wrap:anywhere;}
 
 /* ---------- odometer card ---------- */
-.odoCard{padding:14px 16px 13px;}
+.odoCard{padding:17px 18px 16px;}
 .odoLabel{font-size:15px; font-weight:800; letter-spacing:.01em;}
 .odoBig{display:flex; align-items:baseline; gap:7px; margin-top:9px;}
 .odoBig b{font-size:30px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:.01em; line-height:1;}
 .odoBig span{font-size:15px; color:var(--ink2); font-weight:600;}
 .odoState{font-size:12.5px; color:var(--ink2); margin-top:5px; min-height:15px;}
 .odoInputRow{display:flex; gap:10px; margin-top:9px; align-items:stretch;}
-.odoInputRow input{flex:1; min-width:0; min-height:48px; border-radius:14px; border:1px solid rgba(255,255,255,.20); background:rgba(255,255,255,.08); padding:9px 14px; font-size:16.5px; color:var(--ink); outline:none; font-variant-numeric:tabular-nums;}
-.odoInputRow input::placeholder{color:rgba(244,244,247,.38);}
-.odoInputRow input:focus{border-color:rgba(255,255,255,.45);}
+.odoInputRow input{flex:1; min-width:0; min-height:48px; border-radius:14px; border:1px solid var(--stroke); background:var(--field); padding:9px 14px; font-size:16.5px; color:var(--ink); outline:none; font-variant-numeric:tabular-nums;}
+.odoInputRow input::placeholder{color:rgba(245,245,245,.38);}
+.odoInputRow input:focus{border-color:#5a5e6c;}
 .odoUpdateBtn{flex:none; width:118px; border-radius:999px; background:var(--ink); color:var(--onink); font-size:14.5px; font-weight:800; line-height:1.35; padding:8px 10px; box-shadow:0 6px 18px rgba(0,0,0,.30);}
 .odoUpdateBtn:active{opacity:.82;}
-.guideText{font-size:13.5px; color:var(--ink2); line-height:1.75; margin-top:6px;}
-.guideText b{color:var(--ink);}
-.odoFoldHead{display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:10px; padding:10px 13px; border-radius:16px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); font-size:13.5px; font-weight:800; text-align:left;}
+.odoFoldHead{display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:12px; padding:12px 2px 2px; border-top:1px solid var(--hair); background:transparent; font-size:13.5px; font-weight:800; text-align:left;}
 .odoFoldHead svg{width:18px; height:18px; flex:none; color:var(--ink2); transition:transform .28s cubic-bezier(.32,.72,.24,1);}
 .odoFoldHead.open svg{transform:rotate(180deg);}
 .odoFoldBody{display:none;}
@@ -145,10 +166,10 @@ html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow
 .gaugeBox{padding:13px 12px 4px; --gauge:clamp(84px,27vw,118px);}
 .gaugeHead{display:flex; align-items:center; justify-content:space-between; padding:0 4px 2px;}
 .gaugeTitle{font-size:13px; color:var(--ink2); font-weight:700;}
-.gaugeAddBtn{font-size:12.5px; font-weight:700; color:var(--ink); border:1px solid var(--hair); border-radius:999px; padding:0 12px; min-height:32px; background:rgba(255,255,255,.06);}
+.gaugeAddBtn{font-size:12.5px; font-weight:700; color:var(--ink); border:1px solid var(--hair); border-radius:999px; padding:0 12px; min-height:32px; background:transparent;}
 .gaugeGrid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 8px;}
 .gaugeCell{display:flex; flex-direction:column; align-items:center; padding:8px 4px 9px; border-radius:18px; width:100%; min-width:0; text-align:center;}
-.gaugeCell:active{background:rgba(255,255,255,.06);}
+.gaugeCell:active{background:var(--glass2);}
 .gaugeWrap{position:relative; width:var(--gauge); height:var(--gauge);}
 .gaugeWrap svg{transform:rotate(-90deg); width:100%; height:100%;}
 .gaugeC{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 12px;}
@@ -172,7 +193,7 @@ html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow
 .rowItem .t1{font-size:14.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .rowItem .t2{font-size:12px; color:var(--ink2); margin-top:1px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .rowItem .amt{font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; flex:none;}
-.thumb{width:46px; height:46px; border-radius:12px; object-fit:cover; flex:none; background:rgba(128,128,128,.2);}
+.thumb{width:46px; height:46px; border-radius:12px; object-fit:cover; flex:none; background:#83868f;}
 .empty{padding:26px 16px; text-align:center; color:var(--ink2); font-size:13.5px;}
 .listCard{padding:0; overflow:hidden;}
 /* 背景に直置きだった見出し（最近／購入履歴／走行履歴）はカードの中へ移し、カード上部の見出し行として表示する。
@@ -182,7 +203,7 @@ html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow
 .listInner{padding:0; min-width:0;}
 
 /* ---------- history: distance chart + purchase list ---------- */
-.distCard{padding:16px;}
+.distCard{padding:18px 16px;}
 .distCard .seg{margin-top:12px;}
 /* 走行距離グラフ: 基準の選択UIは置かず、グラフ自体を横スクロールして過去を見る。
    表示域の高さは表示種別（日／週／月／年）によらず固定し、種別を切り替えても
@@ -201,15 +222,16 @@ html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow
 /* 履歴タブのセグメント（グラフ期間／交換・購入切替）: 薄く見えないよう輪郭とコントラストを強める。
    ダークでは濃い地＋明るい枠に白ピル（濃色文字）、ライトでは白地＋濃い枠に黒ピル（白文字）で、
    どちらのテーマでも選択中／未選択がはっきり判別できるようにする */
-#distSeg{background:rgba(10,12,20,.55); border:1px solid rgba(255,255,255,.42); padding:4px; box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 10px rgba(0,0,0,.24); -webkit-backdrop-filter:blur(10px) saturate(1.25); backdrop-filter:blur(10px) saturate(1.25);}
-#distSeg button{color:rgba(244,244,247,.88); font-weight:700; min-height:40px; border:1px solid transparent;}
-#distSeg button.sel{background:#f4f4f7; color:#14151c; border-color:rgba(255,255,255,.92); box-shadow:0 2px 8px rgba(0,0,0,.38); font-weight:800;}
-#distSeg button:active{background:rgba(255,255,255,.30); color:#fff;}
-#distSeg button.sel:active{background:#ffffff; color:#14151c;}
+#distSeg{background:#0a0a0a; border:1px solid var(--stroke); padding:4px; box-shadow:0 2px 10px rgba(0,0,0,.24);}
+#distSeg button{color:rgba(245,245,245,.88); font-weight:700; min-height:40px; border:1px solid transparent;}
+#distSeg button.sel{background:#f5f5f5; color:#111111; border-color:#f5f5f5; box-shadow:0 2px 8px rgba(0,0,0,.38); font-weight:800;}
+#distSeg button:active{background:#2c2c2c; color:#fff;}
+#distSeg button.sel:active{background:#ffffff; color:#111111;}
 @media (hover:hover) and (pointer:fine){
-  #distSeg button:not(.sel):hover{background:rgba(255,255,255,.20); color:#fff;}
+  #distSeg button:not(.sel):hover{background:#222222; color:#fff;}
 }
-html[data-theme="light"] #distSeg{background:rgba(255,255,255,.78); border-color:rgba(23,24,34,.32); box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 10px rgba(31,36,52,.14);}
+html[data-theme="light"] #distSeg{background:rgba(255,255,255,.78); border-color:rgba(23,24,34,.32); box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 2px 10px rgba(31,36,52,.14);
+  -webkit-backdrop-filter:blur(10px) saturate(1.25); backdrop-filter:blur(10px) saturate(1.25);}
 html[data-theme="light"] #distSeg button{color:rgba(26,27,33,.82);}
 html[data-theme="light"] #distSeg button.sel{background:#1a1b21; color:#fff; border-color:#1a1b21; box-shadow:0 2px 8px rgba(31,36,52,.30);}
 html[data-theme="light"] #distSeg button:active{background:rgba(23,24,34,.16); color:#1a1b21;}
@@ -220,8 +242,8 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 
 
 /* ---------- drive / map ---------- */
-.mapBox{position:relative; height:44dvh; min-height:280px; border-radius:22px; overflow:hidden; border:1px solid var(--stroke); box-shadow:0 10px 30px rgba(0,0,0,.16); background:#e8ebee;}
-.mapBox.dark{background:#1d2a44;}
+.mapBox{position:relative; height:44dvh; min-height:280px; overflow:hidden; background:#e8ebee;}
+.mapBox.dark{background:#000000;}
 #leafMap{position:absolute; inset:0; display:none; z-index:1;}
 #fallbackMap{position:absolute; inset:0; width:100%; height:100%;}
 /* ===== カーナビ移植: 地図テーマ（タイル着色フィルタ） =====
@@ -235,17 +257,30 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 .tilefx-esri-light{filter:contrast(1.28) sepia(.68) hue-rotate(186deg) saturate(2.9) brightness(.88) invert(1) hue-rotate(180deg) brightness(1.05) contrast(.92) saturate(.75)}
 .tilefx-lighthi{filter:saturate(0) invert(.88) contrast(.92) sepia(.55) hue-rotate(186deg) saturate(2.7) brightness(1.25) invert(1) hue-rotate(180deg) brightness(1.04) contrast(.94) saturate(.8)}
 .leaflet-container{background:#e8ebee; font:inherit;}
-.mapBox.dark .leaflet-container{background:#1d2a44}
+.mapBox.dark .leaflet-container{background:#000000}
 .leaflet-control-attribution{background:transparent !important; box-shadow:none !important; font-size:8.5px !important; line-height:1.3 !important; padding:0 4px; color:rgba(110,110,118,.78); text-shadow:0 1px 2px rgba(255,255,255,.7);}
 .leaflet-control-attribution a{color:inherit; text-decoration:none;}
 .mapBox.dark .leaflet-control-attribution{color:rgba(205,205,212,.5); text-shadow:0 1px 2px rgba(0,0,0,.65);}
-.mapChip{position:absolute; left:10px; top:10px; z-index:3; font-size:11.5px; font-weight:600; padding:7px 11px; border-radius:999px; background:var(--glass); -webkit-backdrop-filter:blur(6px) saturate(1.2); backdrop-filter:blur(6px) saturate(1.2); border:1px solid var(--stroke); color:var(--ink);}
-.recPanel{padding:16px;}
+/* ---------- 追跡画面: 地図を画面全体に表示し、操作系は地図の上に重ねる ---------- */
+#view-drive{padding:0; overflow:hidden;}
+#view-drive .wrap{max-width:none; height:100%; position:relative; gap:0;}
+#view-drive .mapBox{position:absolute; inset:0; height:auto; min-height:0;}
+#view-drive .recPanel{position:absolute; left:12px; right:12px; z-index:6;
+  bottom:calc(74px + max(10px, calc(env(safe-area-inset-bottom) - 12px)));}
+/* 記録中（状態・数値が出る状態）だけ、地図の上でも読めるよう面を持たせる。
+   待機中は .bare で記録開始ボタンだけが地図の上に浮く */
+#view-drive .recPanel:not(.bare){background:var(--glass); border:1px solid var(--stroke); border-radius:18px;
+  -webkit-backdrop-filter:blur(10px) saturate(1.25); backdrop-filter:blur(10px) saturate(1.25);}
+.recPanel{padding:18px 16px;}
 /* 待機中（記録開始ボタンだけの状態）ではカードの面を外し、ボタンだけを表示する。
-   記録中（状態行・数値行が出る状態）では従来どおりカードに戻る。切替は updateRecUI が .bare で行う */
-.recPanel.bare{background:transparent; border-color:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; padding:0;}
+   記録中（状態行・数値行が出る状態）では従来どおりカードに戻る。切替は updateRecUI が .bare で行う。
+   セレクタは .glass.recPanel.bare と強く書く: ライト側の html[data-theme="light"] .glass が
+   影とぼかしを付けており、.recPanel.bare の詳細度では負けて待機中もカードの帯が残るため。
+   ボタン行の上マージンも bare では消し、ボタンの上に帯状の余白が出ないようにする */
+.glass.recPanel.bare{background:transparent; border-color:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; padding:0;}
+.glass.recPanel.bare .recBtns{margin-top:0;}
 .recTop{display:flex; align-items:center; gap:10px;}
-.recDot{width:11px; height:11px; border-radius:50%; background:rgba(128,128,128,.55); flex:none;}
+.recDot{width:11px; height:11px; border-radius:50%; background:#8a8d96; flex:none;}
 .recDot.on{background:var(--accent); animation:pulse 1.3s ease-in-out infinite;}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 45%,transparent);}55%{box-shadow:0 0 0 9px transparent;}}
 .recState{font-size:14px; font-weight:700;}
@@ -256,7 +291,7 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 .recNum b{display:block; font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.1;}
 .recNum span{font-size:11px; color:var(--ink2);}
 .recBtns{display:flex; gap:8px; margin-top:14px;}
-.btn{flex:1; min-width:0; min-height:48px; border-radius:14px; font-size:15px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:7px; border:1px solid var(--hair); background:var(--glass2); -webkit-backdrop-filter:blur(6px) saturate(1.2); backdrop-filter:blur(6px) saturate(1.2);}
+.btn{flex:1; min-width:0; min-height:48px; border-radius:14px; font-size:15px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:7px; border:1px solid var(--hair); background:var(--glass2);}
 .btn:active{opacity:.75;}
 .btn.primary{background:var(--ink); color:var(--onink); border-color:transparent;}
 .btn.accentBtn{background:var(--accent); color:#fff; border-color:transparent;}
@@ -264,6 +299,135 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 .btn.small{flex:none; padding:0 16px; min-height:42px; font-size:13.5px;}
 .recNote{font-size:11.5px; color:var(--ink2); margin-top:10px; display:none;}
 .recNote.on{display:block;}
+
+/* ---------- オートボリューム（速度連動音量） ---------- */
+.avLabel{font-size:15px; font-weight:800; letter-spacing:.01em;}
+.avSpeedBig{display:flex; align-items:baseline; gap:7px; margin-top:8px;}
+.avSpeedBig b{font-size:46px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:.01em; line-height:1;}
+.avSpeedBig span{font-size:15px; color:var(--ink2); font-weight:600;}
+.avState{font-size:12.5px; color:var(--ink2); margin-top:6px; min-height:15px;}
+.avVolRow{display:flex; align-items:baseline; justify-content:space-between; margin-top:15px; font-size:13.5px; font-weight:700;}
+.avVolRow b{font-size:17px; font-weight:800; font-variant-numeric:tabular-nums;}
+/* ボリュームバーはこのスライダーだけ: 速度に応じて自動で動き、指で動かすと
+   現在の速度に対応する速度ポイントの音量を直接書き換えてその値に強制する */
+.avVolSlider{display:block; width:100%; height:34px; accent-color:var(--accent); margin:6px 0 0;}
+.avVolSlider:disabled{opacity:.35;}
+#avChart{margin-top:12px;}
+#avChart svg{display:block; width:100%; height:auto;}
+.avCurve{fill:none; stroke:var(--accent); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round;}
+.avKnot{fill:var(--accent);}
+.avArea{fill:var(--accent); opacity:.14;}
+.avGrid{stroke:var(--hair); stroke-width:1;}
+.avNow{stroke:var(--danger); stroke-width:1.5; stroke-dasharray:4 3;}
+.avNowDot{fill:var(--danger);}
+.avLab{font-size:9.5px; fill:var(--ink2); text-anchor:middle; font-variant-numeric:tabular-nums;}
+.avBandRow{display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--hair);}
+.avBandRow:last-child{border-bottom:0;}
+.avBandLabel{width:72px; flex:none; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums;}
+.avBandRow.cur .avBandLabel{color:var(--accent);}
+.avBandRow input[type="range"]{flex:1; min-width:0; height:30px; accent-color:var(--accent); margin:0;}
+.avBandVal{width:46px; flex:none; text-align:right; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums;}
+/* プリセット選択: iOS設定風のグループリスト（角丸の面＋行区切りのヘアライン）。
+   行をタップで適用し、適用中の行は右端にチェックマークを出す（ドロップダウンは使わない）。
+   登録済みのプリセットだけを行に出し、空き枠の行は出さない。
+   編集モードでは各行の名前表示がそのままテキストボックスになり、その場で変更できる。
+   編集モードでは各行の左端に丸いチェックが出て、行タップで選択／解除を切り替える
+   （複数選択可）。選択中の行はチェックがピンクで塗られ、行の枠もピンクになる。
+   編集モードではリスト末尾に「追加」行が出る
+   （タップで現在のカーブを新しいプリセットとして追加。合計5つまで）。
+   リセット・削除は編集パネル側のボタンから、選択中のプリセット（複数可）に対して行う */
+.avPresetLabel{font-size:13px; font-weight:400; color:var(--ink2); margin:16px 16px 0;}
+/* プリセット見出し行: 左にラベル、右上に「編集」ボタン（iOS設定風の青テキストボタン）。
+   編集を押すと下に編集パネルが開き、選択中のプリセットへのリセット・削除ができる。閉じている間はパネルを出さない */
+.avPresetHead{display:flex; align-items:center; justify-content:space-between; gap:12px; margin:16px 0 0; min-height:32px;}
+.avPresetHead .avPresetLabelText{font-size:13px; font-weight:400; color:var(--ink2); margin-left:16px;}
+.avPresetEditBtn{flex:none; font-size:15px; font-weight:400; color:#0a84ff; padding:4px 2px 4px 14px; min-height:32px; line-height:1.2;}
+.avPresetEditBtn:active{opacity:.5;}
+.avPresetRow{margin-top:7px; border:1px solid var(--hair); border-radius:12px; overflow:hidden;}
+.avPresetEditPanel{display:none; margin-top:14px;}
+.avPresetEditPanel.on{display:block;}
+.avPresetAction{display:block; width:100%; margin-top:10px; min-height:50px; border-radius:12px; background:var(--glass2); border:1px solid var(--hair); color:var(--ink); font-size:16px; font-weight:400; text-align:center; padding:10px 16px;}
+.avPresetAction:active{background:var(--hair);}
+.avPresetAction.armed{color:var(--danger); font-weight:600;}
+.avPresetBtn{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:50px; padding:10px 16px; font-size:16px; font-weight:400; text-align:left; background:var(--glass2); cursor:pointer;}
+.avPresetBtn:active{background:var(--hair);}
+.avPresetBtn + .avPresetBtn::before,.avPresetAddBtn::before{content:""; position:absolute; top:0; left:16px; right:0; height:1px; background:var(--hair);}
+.avPresetBtn .pName{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.avPresetBtn .pCheck{flex:none; width:20px; height:20px; color:#0a84ff; opacity:0;}
+.avPresetBtn.sel .pCheck{opacity:1;}
+/* 編集モードで各行の左端に出る丸いチェック: 未選択はグレーの輪だけ、
+   選択中はピンクで塗って白いチェックを出し、行の枠もピンクにする（複数選択可） */
+.avPresetBtn .pEditCheck{flex:none; width:26px; height:26px; border-radius:50%; border:2px solid var(--ink3); display:flex; align-items:center; justify-content:center; color:#fff; transition:background .15s ease,border-color .15s ease;}
+.avPresetBtn .pEditCheck svg{opacity:0; transform:scale(.55); transition:opacity .15s ease,transform .15s ease;}
+/* 選択中であることの表示は、左の丸チェックがピンクになることのみ（行に枠・ボーダーは付けない） */
+.avPresetBtn.esel .pEditCheck{background:#ff2d55; border-color:#ff2d55;}
+.avPresetBtn.esel .pEditCheck svg{opacity:1; transform:scale(1);}
+@media (prefers-reduced-motion: reduce){
+  .avPresetBtn .pEditCheck,.avPresetBtn .pEditCheck svg{transition:none;}
+}
+/* 編集モードのときだけリスト末尾に出る「追加」行: タップで現在のカーブを新規プリセットにする */
+.avPresetAddBtn{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:50px; padding:10px 16px; font-size:16px; font-weight:400; text-align:left; background:var(--glass2); color:#0a84ff; cursor:pointer;}
+.avPresetAddBtn:active{background:var(--hair);}
+.avPresetAddBtn svg{width:20px; height:20px; flex:none;}
+.avPresetAddBtn .pName{flex:1; min-width:0;}
+/* 編集モードではプリセット名の表示そのものがテキストボックスになる: 行の中に直接入力欄を出し、
+   その場で書き換えられるようにする（iOSのテキストフィールド風の枠＋地色） */
+.avPresetBtn .pNameInput{flex:1; min-width:0; background:var(--field); border:1px solid var(--stroke); border-radius:8px; padding:7px 10px; font-size:16px; color:var(--ink); outline:none;}
+.avPresetBtn .pNameInput:focus{border-color:#ff2d55;}
+/* 削除はiOS風のデストラクティブ行（赤文字・面あり）として編集パネル内に独立させる */
+.avPresetDel{display:block; width:100%; margin-top:10px; min-height:50px; border-radius:12px; background:var(--glass2); border:1px solid var(--hair); color:var(--danger); font-size:16px; font-weight:400; text-align:center; padding:10px 16px;}
+.avPresetDel:active{background:var(--hair);}
+/* オートボリューム画面のスライダーはiOS風: 細いトラック＋白い大きなつまみ（影付き）。
+   トラックの色はテーマ共通のグレー、つまみは白で両テーマともiOSと同じ見た目にする */
+#view-autovol input[type="range"]{-webkit-appearance:none; appearance:none; background:transparent;}
+#view-autovol input[type="range"]::-webkit-slider-runnable-track{height:4px; border-radius:99px; background:rgba(142,142,147,.45);}
+#view-autovol input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none; appearance:none; width:28px; height:28px; border-radius:50%; background:#fff; border:0; box-shadow:0 3px 8px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.08); margin-top:-12px;}
+#view-autovol input[type="range"]::-moz-range-track{height:4px; border-radius:99px; background:rgba(142,142,147,.45);}
+#view-autovol input[type="range"]::-moz-range-thumb{width:28px; height:28px; border-radius:50%; background:#fff; border:0; box-shadow:0 3px 8px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.08);}
+/* オートボリュームのトグルはiOSスイッチと同じ緑にする（この画面のトグルだけに効かせる） */
+#tglAvEnabled.on,#tglAvLink.on{background:#34c759;}
+
+
+/* ---------- 初期設定スライド（初回起動／設定から開き直し） ----------
+   アプリ本体と同じ無地＋横線の基調。面や影は持たず、余白・行間・文字の大小だけで組み立てる。
+   上部のステップ表示と細いプログレス線、フッターのドット＋次へボタンで送る */
+#onboard{position:fixed; inset:0; height:100lvh; z-index:65; background:var(--plain-bg); color:var(--ink); display:none; flex-direction:column; touch-action:pan-y;}
+#onboard.on{display:flex;}
+.obInner{flex:1; display:flex; flex-direction:column; width:100%; max-width:600px; margin:0 auto; min-height:0;}
+.obTop{display:flex; align-items:center; justify-content:space-between; padding:calc(16px + env(safe-area-inset-top)) 22px 0;}
+.obStep{font-size:12.5px; font-weight:700; letter-spacing:.16em; color:var(--ink2); font-variant-numeric:tabular-nums;}
+.obSkip{font-size:13.5px; font-weight:600; color:var(--ink2); padding:0 2px;}
+.obSkip:active{color:var(--ink);}
+.obProg{height:2px; background:var(--hair); margin:14px 22px 0;}
+.obProg i{display:block; height:100%; width:25%; background:var(--accent); transition:width .38s cubic-bezier(.32,.72,.24,1);}
+.obTrackWrap{flex:1; overflow:hidden; min-height:0;}
+.obTrack{display:flex; height:100%; transition:transform .38s cubic-bezier(.32,.72,.24,1);}
+.obSlide{flex:0 0 100%; min-width:0; overflow-y:auto; padding:44px 30px 24px; scrollbar-width:none; -ms-overflow-style:none;}
+.obSlide::-webkit-scrollbar{display:none; width:0; height:0;}
+.obIco{width:78px; height:78px; border:1px solid var(--stroke); border-radius:50%; display:flex; align-items:center; justify-content:center; color:var(--ink);}
+.obIco svg{width:34px; height:34px;}
+.obTitle{font-size:23px; font-weight:800; letter-spacing:.01em; line-height:1.35; margin-top:30px;}
+.obBody{font-size:14.5px; line-height:1.9; color:var(--ink2); margin-top:14px;}
+.obBody b{color:var(--ink);}
+.obState{font-size:13px; font-weight:600; color:var(--ink2); margin-top:26px; min-height:18px;}
+.obState.ok{color:var(--ink); font-weight:700;}
+.obTextBtn{font-size:13px; font-weight:600; color:var(--danger); padding:0; margin-top:10px; min-height:32px;}
+.obToggleRow{border-top:1px solid var(--hair); margin-top:30px; padding-top:10px;}
+.obSummary{margin-top:30px; border-top:1px solid var(--hair);}
+.obSumRow{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:13px 0; border-bottom:1px solid var(--hair); font-size:13.5px;}
+.obSumRow span{color:var(--ink2); font-weight:600; flex:none;}
+.obSumRow b{font-weight:700; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.obFoot{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 22px calc(16px + env(safe-area-inset-bottom)); border-top:1px solid var(--hair);}
+.obBack{font-size:14px; font-weight:600; color:var(--ink2); min-width:52px; text-align:left; padding:0;}
+.obBack:active{color:var(--ink);}
+.obDots{display:flex; align-items:center; gap:7px;}
+.obDots button{width:7px; height:7px; min-height:0; padding:0; border-radius:99px; background:var(--ink3); transition:width .3s ease,background .3s ease;}
+.obDots button.sel{width:22px; background:var(--ink);}
+.obNext{flex:none; min-width:104px; min-height:46px; padding:0 24px; border-radius:999px; background:var(--ink); color:var(--onink); font-size:14.5px; font-weight:800;}
+.obNext:active{opacity:.82;}
+@media (prefers-reduced-motion: reduce){
+  .obTrack,.obProg i,.obDots button{transition:none;}
+}
 
 /* ---------- tab bar (カーナビ移植: リキッドガラス＋滑るピル＋シャボン玉) ---------- */
 /* タブバーの配色はアプリテーマ（data-theme）で切り替える。ベース＝ダーク、ライトは末尾のライトテーマ節で上書き */
@@ -274,24 +438,21 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
   bottom:max(10px, calc(env(safe-area-inset-bottom) - 12px)); z-index:40;
   width:min(640px,calc(100vw - 24px));
   display:flex; gap:4px; padding:6px; border-radius:32px;
-  background:rgba(10,10,12,.44);
-  -webkit-backdrop-filter:blur(10px) saturate(1.15);
-  backdrop-filter:blur(10px) saturate(1.15);
-  backdrop-filter:url(#tabGlass) blur(1.2px) saturate(1.1);
-  border:1px solid rgba(255,255,255,.13);
-  box-shadow:0 12px 32px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.06);
+  background:#0a0a0a;
+  border:1px solid #2a2a2a;
+  box-shadow:0 12px 32px rgba(0,0,0,.38);
   touch-action:none;
 }
 #tabbar::before{content:""; position:absolute; inset:0; border-radius:inherit; z-index:0; pointer-events:none;
-  background:linear-gradient(180deg,rgba(255,255,255,.03) 0%,rgba(255,255,255,.01) 55%,rgba(255,255,255,0) 100%);}
-.tabbtn{flex:1; position:relative; z-index:1; border:none; background:transparent; border-radius:26px; padding:7px 2px 6px; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10.5px; font-weight:800; letter-spacing:.01em; color:var(--ink2); cursor:pointer; min-height:52px; transition:color .3s ease; -webkit-tap-highlight-color:transparent;}
+  background:none;}
+.tabbtn{flex:1; position:relative; z-index:1; border:none; background:transparent; border-radius:26px; padding:10px 2px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:10.5px; font-weight:800; letter-spacing:.01em; color:var(--ink2); cursor:pointer; min-height:48px; transition:color .3s ease; -webkit-tap-highlight-color:transparent;}
 .tabbtn svg{width:24px; height:24px; transition:transform .4s cubic-bezier(.3,1.35,.4,1);}
 .tabbtn span{transition:transform .3s ease;}
 .tabbtn[aria-selected="true"]{color:var(--ink); background:transparent;}
 .tabbtn[aria-selected="true"] svg{transform:scale(1.13);}
 /* 選択ハイライト: バーの中を滑るピル */
 .tab-ind{position:absolute; left:0; top:0; z-index:0; width:0; height:0; border-radius:26px; opacity:0; pointer-events:none;
-  background:rgba(255,255,255,.16);
+  background:#2a2a2a;
   transition:transform .55s cubic-bezier(.32,.9,.25,1),width .55s cubic-bezier(.32,.9,.25,1),height .55s cubic-bezier(.32,.9,.25,1),opacity .3s ease,background-color .2s ease;}
 .tab-ind.noanim{transition:none !important;}
 /* シャボン玉から通常ハイライトへの復帰専用の速いスライド */
@@ -300,14 +461,10 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 .tab-ind-in{position:absolute; inset:0; border-radius:26px; background:transparent; border:1.5px solid transparent;
   transition:transform .22s ease,background .22s ease,border-color .22s ease,box-shadow .22s ease;}
 /* シャボン玉: 拡大鏡（枠は最小限・内側は均一なごく薄い無彩色・一回り大きい） */
-.tab-ind.bubble .tab-ind-in{background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.16);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.04),inset 0 0 6px rgba(255,255,255,.03);
-  transform:scale(1.14);
-  -webkit-backdrop-filter:blur(1.5px) brightness(1.04) saturate(1.05);
-  backdrop-filter:blur(1.5px) brightness(1.04) saturate(1.05);}
-html.lens-ok .tab-ind.bubble .tab-ind-in{
-  -webkit-backdrop-filter:blur(1.5px) brightness(1.04) saturate(1.05);
-  backdrop-filter:url(#bubbleLens) brightness(1.03) saturate(1.04);}
+.tab-ind.bubble .tab-ind-in{background:#1c1c1c; border:1px solid #3a3a3a;
+  box-shadow:inset 0 0 6px rgba(0,0,0,.18);
+  transform:scale(1.14);}
+html.lens-ok .tab-ind.bubble .tab-ind-in{background:#1c1c1c;}
 .tab-ind.bubble .tab-ind-in::after{content:""; position:absolute; inset:0; border-radius:inherit;
   box-shadow:inset 0 0 7px rgba(128,128,128,.16),inset 0 1px 2px rgba(255,255,255,.08),inset 0 -1px 2px rgba(0,0,0,.05); pointer-events:none;}
 html.lens-ok .tab-ind.bubble .tab-ind-in::after{box-shadow:inset 0 0 5px rgba(128,128,128,.08);}
@@ -322,11 +479,10 @@ html.lens-ok .tab-ind.bubble .tab-ind-in::after{box-shadow:inset 0 0 5px rgba(12
 .fab{
   position:fixed; right:16px; bottom:calc(82px + env(safe-area-inset-bottom)); z-index:39;
   width:54px; height:54px; border-radius:50%; color:var(--ink);
-  /* 購入履歴の追加ボタンも他の面と同じすりガラス半透明にする: 地色は --glass、ぼかし 10px */
+  /* 購入履歴の追加ボタンも他の面と同じ半透明のすりガラス面にする: 地色は --glass */
   background:var(--glass);
-  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);
   border:1px solid var(--stroke);
-  box-shadow:0 10px 26px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 12px rgba(255,255,255,.02);
+  box-shadow:0 10px 26px rgba(0,0,0,.18);
   display:none; align-items:center; justify-content:center;
   transition:transform .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push));
 }
@@ -340,11 +496,10 @@ html.lens-ok .tab-ind.bubble .tab-ind-in::after{box-shadow:inset 0 0 5px rgba(12
   position:fixed; left:12px; top:calc(10px + env(safe-area-inset-top)); z-index:55;
   width:50px; height:50px; min-height:50px; border-radius:50%;
   display:flex; align-items:center; justify-content:center; color:#fff;
-  /* すりガラスは他の面（.glass）と同程度に統一: 地色は --glass、ぼかし 10px */
+  /* 他の面（.glass）と統一した半透明のすりガラス面: 地色は --glass */
   background:var(--glass);
-  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);
   border:1px solid var(--stroke);
-  box-shadow:0 10px 26px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 12px rgba(255,255,255,.02);
+  box-shadow:0 10px 26px rgba(0,0,0,.18);
   transition:transform .28s cubic-bezier(.32,.72,.24,1),opacity .2s ease,visibility .2s; transform:translateX(var(--push));
 }
 #menuBtn svg{width:25px; height:25px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.5));}
@@ -361,15 +516,14 @@ html.settings-open #menuBtn{opacity:0; visibility:hidden; pointer-events:none;}
    右端の上下には逆角丸（凹カーブ）のフィレットを付け、メイン画面左端の凸カーブ（半径 --cr）と隙間なく噛み合わせる */
 #drawer{
   position:fixed; top:0; left:0; bottom:0; height:100lvh; z-index:51; width:min(264px,72vw);
-  background:var(--drawer); -webkit-backdrop-filter:blur(12px) saturate(1.25) brightness(1.02); backdrop-filter:blur(12px) saturate(1.25) brightness(1.02);
+  background:var(--drawer);
   transform:translateX(calc(-100% - 60px));
   transition:transform .28s cubic-bezier(.32,.72,.24,1);
   display:none; flex-direction:column;
   touch-action:pan-y;
 }
 /* 逆角丸フィレット: ドロワー右端の外側へ現在の角丸半径 --crr 四方だけ張り出し、円弧の内側（メイン画面の凸カーブが収まる側）を透明にする。半径はメイン画面側と常に同値なので、開閉の途中でもカーブ同士が隙間なく噛み合う */
-.dFillet{position:absolute; right:calc(-1 * var(--crr)); width:var(--crr); height:var(--crr); pointer-events:none;
-  -webkit-backdrop-filter:blur(12px) saturate(1.25) brightness(1.02); backdrop-filter:blur(12px) saturate(1.25) brightness(1.02);}
+.dFillet{position:absolute; right:calc(-1 * var(--crr)); width:var(--crr); height:var(--crr); pointer-events:none;}
 .dFillet.fTop{top:0;
   background:radial-gradient(circle var(--crr) at 100% 100%, transparent calc(var(--crr) - 1px), var(--drawer) calc(var(--crr) + 1px));
   -webkit-mask-image:radial-gradient(circle var(--crr) at 100% 100%, transparent calc(var(--crr) - 1px), #000 calc(var(--crr) + 1px));
@@ -386,7 +540,7 @@ html.settings-open #menuBtn{opacity:0; visibility:hidden; pointer-events:none;}
 #drawer .dbody::-webkit-scrollbar{display:none; width:0; height:0;}
 .dsec{margin-top:18px;}
 .dsecHead{display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:44px; padding:4px 2px; font-size:13.5px; font-weight:700; color:var(--ink); text-align:left; border-radius:10px;}
-.dsecHead:active{background:rgba(255,255,255,.06);}
+.dsecHead:active{background:var(--glass2);}
 .dsecHead svg{width:18px; height:18px; flex:none; color:var(--ink2); transition:transform .28s cubic-bezier(.32,.72,.24,1);}
 .dsec.collapsed .dsecHead svg{transform:rotate(-90deg);}
 .dsecBody{display:grid; grid-template-rows:1fr; opacity:1; transition:grid-template-rows .3s cubic-bezier(.32,.72,.24,1),opacity .22s ease;}
@@ -400,16 +554,16 @@ html.settings-open #menuBtn{opacity:0; visibility:hidden; pointer-events:none;}
 .thumbGrid button img{width:100%; height:100%; object-fit:cover;}
 .thumbGrid button.sel{border-color:var(--accent);}
 .thumbGrid button .cap{position:absolute; left:0; right:0; bottom:0; font-size:9.5px; color:#fff; background:linear-gradient(transparent,rgba(0,0,0,.55)); padding:8px 4px 3px; text-align:center;}
-.upBtn{width:100%; min-height:44px; border-radius:12px; border:1px dashed rgba(128,128,128,.55); font-size:13px; font-weight:600; color:var(--ink2); margin-top:8px;}
-.seg{display:flex; background:rgba(128,128,128,.18); border-radius:999px; padding:3px;}
+.upBtn{width:100%; min-height:44px; border-radius:12px; border:1px dashed #9ea1aa; font-size:13px; font-weight:600; color:var(--ink2); margin-top:8px;}
+.seg{display:flex; background:#1c1c1c; border-radius:999px; padding:3px;}
 .seg button{flex:1; min-height:38px; border-radius:999px; font-size:13.5px; font-weight:600; color:var(--ink2);}
-.seg button.sel{background:var(--glass); color:var(--ink); box-shadow:0 1px 5px rgba(0,0,0,.14);}
+.seg button.sel{background:#2c2c2c; color:var(--ink); box-shadow:0 1px 5px rgba(0,0,0,.14);}
 /* ダーク時（属性なし含む）: ドロワーは真っ黒 #000 なので、テーマ切替ピルは輪郭を明るい枠で示し、
    選択中は明色で塗って濃色文字に反転させ、未選択の文字も持ち上げて判別できるコントラストにする。
    ライト時は上の既定のまま（この節は :not([data-theme="light"]) でダーク側だけに効く） */
-html:not([data-theme="light"]) #themeSeg{background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.30);}
-html:not([data-theme="light"]) #themeSeg button{color:rgba(244,244,247,.80);}
-html:not([data-theme="light"]) #themeSeg button.sel{background:rgba(244,244,247,.94); color:#14151c; box-shadow:0 1px 6px rgba(0,0,0,.55);}
+html:not([data-theme="light"]) #themeSeg{background:#1c1c1c; border:1px solid #333333;}
+html:not([data-theme="light"]) #themeSeg button{color:rgba(245,245,245,.80);}
+html:not([data-theme="light"]) #themeSeg button.sel{background:#f5f5f5; color:#111111; box-shadow:0 1px 6px rgba(0,0,0,.55);}
 .swatches{display:flex; gap:10px; flex-wrap:wrap;}
 .swatch{width:40px; height:40px; border-radius:50%; border:2px solid transparent; position:relative; flex:none;}
 .swatch.sel{border-color:var(--ink);}
@@ -419,7 +573,6 @@ html:not([data-theme="light"]) #themeSeg button.sel{background:rgba(244,244,247,
 .field input,.field select,.field textarea{
   display:block; width:100%; max-width:100%; min-width:0; min-height:46px; border-radius:12px; border:1px solid var(--hair);
   background:var(--field); padding:10px 12px; font-size:16px; outline:none;
-  -webkit-backdrop-filter:blur(6px) saturate(1.15); backdrop-filter:blur(6px) saturate(1.15);
 }
 /* 日付ボックス: iOS Safari の date 入力は固有の最小幅で右にはみ出すため、幅を親に収めて左寄せにする */
 .field input[type="date"]{
@@ -431,7 +584,7 @@ html:not([data-theme="light"]) #themeSeg button.sel{background:rgba(244,244,247,
 .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent);}
 .toggleRow{display:flex; align-items:center; justify-content:space-between; min-height:44px;}
 .toggleRow span{font-size:14px; font-weight:600;}
-.tgl{width:50px; height:30px; border-radius:99px; background:rgba(128,128,128,.35); position:relative; flex:none; min-height:30px; transition:background .15s;}
+.tgl{width:50px; height:30px; border-radius:99px; background:#8f929c; position:relative; flex:none; min-height:30px; transition:background .15s;}
 .tgl::after{content:""; position:absolute; top:2px; left:2px; width:26px; height:26px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25); transition:left .15s;}
 .tgl.on{background:var(--accent);}
 .tgl.on::after{left:22px;}
@@ -447,10 +600,10 @@ html[data-theme="light"] .dNavBtn{background:transparent;}
 /* ホバーは本物のホバーができるデバイス（マウス等）だけに効かせる。タッチでは :hover が
    タップ後に残ってハイライトが張り付くため、タップ時は下の :active（押している間だけ）で示す */
 @media (hover:hover) and (pointer:fine){
-  .dNavBtn:hover{background:rgba(255,255,255,.05);}
+  .dNavBtn:hover{background:#1d1e26;}
   html[data-theme="light"] .dNavBtn:hover{background:rgba(23,24,34,.05);}
 }
-.dNavBtn:active{background:rgba(255,255,255,.13);}
+.dNavBtn:active{background:#26272f;}
 html[data-theme="light"] .dNavBtn:active{background:rgba(23,24,34,.11);}
 @media (prefers-reduced-motion: reduce){ .dNavBtn{transition:none;} }
 .dNavBtn .grow{flex:1; min-width:0;}
@@ -459,7 +612,7 @@ html[data-theme="light"] .dNavBtn:active{background:rgba(23,24,34,.11);}
 .dNavBtn .dIco svg{width:23px; height:23px;}
 
 /* ---------- 設定ページ（メイン画面に出る。背景はドロワーと同じ地色） ---------- */
-#view-settings{background:var(--drawer); -webkit-backdrop-filter:blur(12px) saturate(1.25) brightness(1.02); backdrop-filter:blur(12px) saturate(1.25) brightness(1.02); will-change:transform;}
+#view-settings{background:var(--drawer); will-change:transform;}
 /* 設定ページの右スワイプ戻り: ドラッグ中／スナップアニメーション中は CSS transition を
    止め、JS（rAF）が指の位置・イージングに合わせて transform を直接書く */
 html.settings-drag #view-settings{transition:none !important;}
@@ -473,17 +626,16 @@ html.settings-drag #view-settings{transition:none !important;}
      （opacity/visibility の不可視コントロールとして残すと、押せないボタンが常駐する形になるため） */
   display:none; align-items:center; justify-content:center; width:50px; height:50px; min-height:50px; padding:0; border-radius:50%;
   background:var(--glass); border:1px solid var(--stroke); color:#fff;
-  box-shadow:0 10px 26px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 12px rgba(255,255,255,.02);
-  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);
+  box-shadow:0 10px 26px rgba(0,0,0,.18);
   pointer-events:none; touch-action:none;
   transition:transform .28s cubic-bezier(.32,.72,.24,1); transform:translateX(var(--push));}
 html.settings-open .settingsBack{display:flex; pointer-events:auto;}
 .settingsBack svg{width:25px; height:25px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.5));}
 .settingsBack:active{transform:translateX(var(--push)) scale(.93);}
 .settingsTitle{font-size:19px; font-weight:800; letter-spacing:.01em; min-width:0;}
-.settingsPage{display:none; flex-direction:column; gap:10px;}
+.settingsPage{display:none; flex-direction:column; gap:14px;}
 .settingsPage.on{display:flex;}
-.ssec{padding:16px;}
+.ssec{padding:18px 16px;}
 .ssec h3{font-size:14.5px; font-weight:800; margin:0 0 4px;}
 .ssec .field:first-of-type{margin-top:8px;}
 
@@ -494,13 +646,13 @@ html.settings-open .settingsBack{display:flex; pointer-events:auto;}
 .sheetWrap.show .bk{opacity:1;}
 .sheet{
   position:absolute; left:0; right:0; bottom:0; max-width:100vw; overflow:hidden; max-height:88dvh; display:flex; flex-direction:column;
-  background:var(--sheet); -webkit-backdrop-filter:blur(12px) saturate(1.25) brightness(1.05); backdrop-filter:blur(12px) saturate(1.25) brightness(1.05);
+  background:var(--sheet);
   border-radius:24px 24px 0 0; border-top:1px solid var(--stroke);
-  box-shadow:0 -10px 30px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 14px rgba(255,255,255,.02);
+  box-shadow:0 -10px 30px rgba(0,0,0,.20);
   transform:translateY(102%); transition:transform .3s cubic-bezier(.32,.72,.24,1);
 }
 .sheetWrap.show .sheet{transform:translateY(0);}
-.sheet .grab{width:38px; height:5px; border-radius:99px; background:rgba(128,128,128,.5); margin:9px auto 2px; flex:none;}
+.sheet .grab{width:38px; height:5px; border-radius:99px; background:#a2a5ad; margin:9px auto 2px; flex:none;}
 .sheet .shead{display:flex; align-items:center; justify-content:space-between; padding:8px 16px 4px;}
 .sheet .shead b{font-size:16.5px;}
 .sheet .shead button{font-size:14px; color:var(--ink2); font-weight:600; padding:0 8px;}
@@ -532,6 +684,7 @@ html.settings-open .settingsBack{display:flex; pointer-events:auto;}
 #dialogWrap{position:fixed; inset:0; z-index:70; display:none; align-items:center; justify-content:center; padding:22px; background:var(--scrim);}
 #dialogWrap.on{display:flex;}
 #dialog{width:100%; max-width:340px; padding:20px; text-align:center;}
+#dialog,#confirmBox{background:var(--panel); box-shadow:0 18px 44px rgba(0,0,0,.35);}
 #dialog h2{font-size:16.5px; margin:0 0 6px;}
 #dialog p{font-size:13px; color:var(--ink2); margin:0 0 16px; line-height:1.55;}
 #confirmWrap{position:fixed; inset:0; z-index:75; display:none; align-items:center; justify-content:center; padding:22px; background:var(--scrim);}
@@ -541,7 +694,7 @@ html.settings-open .settingsBack{display:flex; pointer-events:auto;}
 #confirmBox p{font-size:13px; color:var(--ink2); margin:0 0 16px; line-height:1.55;}
 #toast{
   position:fixed; left:50%; transform:translate(-50%,16px); bottom:calc(84px + env(safe-area-inset-bottom)); z-index:80;
-  background:rgba(20,20,22,.88); color:#fff; font-size:13px; font-weight:600; padding:11px 16px; border-radius:999px;
+  background:#141414; color:#fff; font-size:13px; font-weight:600; padding:11px 16px; border-radius:999px;
   opacity:0; pointer-events:none; transition:all .25s; max-width:calc(100vw - 40px); text-align:center;
 }
 #toast.on{opacity:1; transform:translate(-50%,0);}
@@ -556,6 +709,9 @@ html.settings-open .settingsBack{display:flex; pointer-events:auto;}
    ヒーローは写真＋濃色帯の構成のまま両テーマ共通とし、文字の可読性を保つ */
 html[data-theme="light"]{
   --ink:#1a1b21; --ink2:rgba(26,27,33,.62); --ink3:rgba(26,27,33,.44);
+  /* ライトは透明度あり: 面は半透明の白＋すりガラスぼかしで、後ろの背景を透かす。
+     背景が無地（純白 #ffffff）のときは面も白く読め、背景画像を設定したときだけ透け感が出る。
+     ダーク側も同じ考え方で、:root の半透明な濃色＋末尾のダーク用すりガラス節が担う */
   --glass:rgba(252,252,253,.48); --glass2:rgba(252,252,253,.34);
   --stroke:rgba(23,24,34,.17); --hair:rgba(23,24,34,.11);
   --field:rgba(23,24,34,.05);
@@ -563,33 +719,54 @@ html[data-theme="light"]{
   --danger:#d92d20;
   --scrim:rgba(24,26,36,.30);
   --sheet:rgba(250,250,252,.62);
+  --panel:#ffffff;
   --drawer:rgba(248,248,250,.60);
-  --plain-bg:#e9ebef;
-  --plain-hero:#d9dee6;
+  --plain-bg:#ffffff;
+  --plain-hero:#e7e7eb;
   color-scheme:light;
 }
-html[data-theme="light"],html[data-theme="light"] body{background:#e9ebef;}
-html[data-theme="light"] #bg{background-color:#dfe3e9; filter:brightness(1.28) saturate(1.05);}
+html[data-theme="light"],html[data-theme="light"] body{background:#ffffff;}
+html[data-theme="light"] #bg{background-color:#ffffff; filter:brightness(1.28) saturate(1.05);}
 html[data-theme="light"] #bg.plain{background-color:var(--plain-bg); filter:none;}
-html[data-theme="light"] #menuBtn{color:var(--ink);}
+html[data-theme="light"] #menuBtn{color:var(--ink); background:var(--glass);
+  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);}
 html[data-theme="light"] #menuBtn svg{filter:drop-shadow(0 1px 2px rgba(255,255,255,.35));}
 /* 戻るボタンも #menuBtn と同じくライト時はシェブロンを濃色にし、影も明側に合わせる */
-html[data-theme="light"] .settingsBack{color:var(--ink);}
+html[data-theme="light"] .settingsBack{color:var(--ink); background:var(--glass);
+  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);}
 html[data-theme="light"] .settingsBack svg{filter:drop-shadow(0 1px 2px rgba(255,255,255,.35));}
 html[data-theme="light"] .heroPhoto.plain .heroKicker{color:rgba(26,27,33,.72); text-shadow:none;}
 html[data-theme="light"] .heroPhoto.plain .heroModel{color:#1a1b21; text-shadow:none;}
+/* ライトでは背景画像の上に薄い白ベールを重ね、半透明カード越しでも文字が読める明るさにする */
 html[data-theme="light"] #bgShade{background:linear-gradient(180deg,rgba(250,251,252,.14),rgba(250,251,252,.30));}
-html[data-theme="light"] .glass{box-shadow:0 10px 26px rgba(31,36,52,.10), inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 12px rgba(255,255,255,.22);}
+html[data-theme="light"] #bgShade.plain{background:none !important;}
+/* ライトの面: コンテンツのカード（.glass）は塗り・ぼかし・影を持たず、区切りは水平線のみ
+   （ベース定義側で指定済み。ここでは念のためぼかしと影を明示的に切る）。
+   すりガラスが残るのはシート／ドロワー／設定ページ／地図チップ／ボタンなど操作系の面だけ */
+html[data-theme="light"] .glass{
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+  box-shadow:none;}
+html[data-theme="light"] .sheet{
+  -webkit-backdrop-filter:blur(12px) saturate(1.25) brightness(1.05); backdrop-filter:blur(12px) saturate(1.25) brightness(1.05);}
+html[data-theme="light"] #drawer,html[data-theme="light"] #view-settings{
+  -webkit-backdrop-filter:blur(12px) saturate(1.25) brightness(1.02); backdrop-filter:blur(12px) saturate(1.25) brightness(1.02);}
+html[data-theme="light"] .btn{
+  -webkit-backdrop-filter:blur(6px) saturate(1.2); backdrop-filter:blur(6px) saturate(1.2);}
 html[data-theme="light"] .odoInputRow input{border-color:rgba(23,24,34,.20); background:rgba(255,255,255,.42);}
 html[data-theme="light"] .odoInputRow input::placeholder{color:rgba(26,27,33,.36);}
 html[data-theme="light"] .odoInputRow input:focus{border-color:rgba(23,24,34,.45);}
-html[data-theme="light"] .odoFoldHead{border-color:rgba(23,24,34,.13); background:rgba(255,255,255,.34);}
-html[data-theme="light"] .gaugeAddBtn{background:rgba(255,255,255,.38);}
+html[data-theme="light"] .odoFoldHead{border-top-color:rgba(23,24,34,.13); background:transparent;}
+html[data-theme="light"] .gaugeAddBtn{background:transparent;}
 html[data-theme="light"] .gaugeCell:active{background:rgba(23,24,34,.05);}
 html[data-theme="light"] .dsecHead:active{background:rgba(23,24,34,.05);}
-html[data-theme="light"] .fab{background:var(--glass); color:var(--ink); border-color:var(--stroke); box-shadow:0 10px 26px rgba(31,36,52,.10), inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 12px rgba(255,255,255,.22);}
-/* ライト時タブバー: 白の濃さ68%（透け32%）で、後ろの背景に溶けず「白いバー」と分かるようにする。
-   枠は白同士で消えないよう淡い濃色のヘアラインにする。選択ピル（.tab-ind）・シャボン玉・ホバーは従来のまま変更しない */
+html[data-theme="light"] .seg{background:rgba(23,24,34,.08);}
+html[data-theme="light"] .seg button.sel{background:rgba(255,255,255,.68); color:var(--ink);}
+html[data-theme="light"] .fab{background:var(--glass); color:var(--ink); border-color:var(--stroke);
+  -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.02); backdrop-filter:blur(10px) saturate(1.25) brightness(1.02);
+  box-shadow:0 10px 26px rgba(31,36,52,.10), inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 12px rgba(255,255,255,.22);}
+/* ライト時タブバー: 白の濃さ68%（透け32%）＋すりガラスぼかしで、後ろの背景に溶けず
+   「白いバー」と分かるようにする。枠は白同士で消えないよう淡い濃色のヘアラインにする。
+   選択ピルは半透明グレーで面の透け感と揃える */
 html[data-theme="light"] #tabbar{background:rgba(255,255,255,.68); border-color:rgba(23,24,34,.14);
   -webkit-backdrop-filter:blur(10px) saturate(1.25) brightness(1.01);
   backdrop-filter:blur(10px) saturate(1.25) brightness(1.01);
@@ -599,9 +776,59 @@ html[data-theme="light"] #tabbar::before{background:linear-gradient(180deg,rgba(
 html[data-theme="light"] .tab-ind{background:rgba(120,120,128,.22);}
 /* ライト時も移動中（シャボン玉）は選択ピルの地色を消す: 上の html[data-theme] 付き指定が
    ベースの .tab-ind.bubble{transparent} より詳細度で勝ち、地色がバブルの下に漏れていたため、
-   同等以上の詳細度でバブル時の透明を明示する（ダーク側は従来通りで変更なし） */
+   同等以上の詳細度でバブル時の透明を明示する（ダーク側も末尾の専用節で同じ対策をする） */
 html[data-theme="light"] .tab-ind.bubble{background:transparent; background-color:transparent;}
 html[data-theme="light"] .tab-ind.bubble .tab-ind-in{background:rgba(120,120,128,.06); border-color:rgba(60,60,67,.18);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 0 6px rgba(120,120,128,.07);}
 html[data-theme="light"] .tabbtn.lens-in{color:var(--ink);}
 html[data-theme="light"] .tabbtn.lens-in svg{filter:none;}
+
+/* ---------- ダークテーマ（html[data-theme="dark"]／属性なし）の面 ----------
+   コンテンツのカード（.glass）はライトと同じく面を持たず、区切りは水平線のみ。すりガラスは
+   シート／ドロワー／設定ページ／地図チップ／ボタンなど操作系の面だけに残し、
+   地色は :root の半透明な濃色（--glass / --glass2 / --sheet / --drawer）が担う。
+   セレクタは html:not([data-theme="light"]) でダーク側だけに効かせ、ライト節とは干渉しない */
+html:not([data-theme="light"]) .glass{
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+  box-shadow:none;}
+/* 待機中（記録開始ボタンだけの状態）はダークでもカードの面を確実に外す:
+   上のダーク用 .glass の影・ぼかしより bare 側を勝たせる（ライト側の修正と同じ対策） */
+html:not([data-theme="light"]) .glass.recPanel.bare{background:transparent; border-color:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none;}
+html:not([data-theme="light"]) .sheet{
+  -webkit-backdrop-filter:blur(12px) saturate(1.25); backdrop-filter:blur(12px) saturate(1.25);}
+html:not([data-theme="light"]) #drawer,html:not([data-theme="light"]) #view-settings{
+  -webkit-backdrop-filter:blur(12px) saturate(1.25); backdrop-filter:blur(12px) saturate(1.25);}
+html:not([data-theme="light"]) .btn{
+  -webkit-backdrop-filter:blur(6px) saturate(1.2); backdrop-filter:blur(6px) saturate(1.2);}
+html:not([data-theme="light"]) #menuBtn{
+  -webkit-backdrop-filter:blur(10px) saturate(1.25); backdrop-filter:blur(10px) saturate(1.25);}
+html:not([data-theme="light"]) .settingsBack{
+  -webkit-backdrop-filter:blur(10px) saturate(1.25); backdrop-filter:blur(10px) saturate(1.25);}
+html:not([data-theme="light"]) .fab{
+  -webkit-backdrop-filter:blur(10px) saturate(1.25); backdrop-filter:blur(10px) saturate(1.25);
+  box-shadow:0 10px 26px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.09), inset 0 0 12px rgba(255,255,255,.04);}
+html:not([data-theme="light"]) .seg{background:rgba(28,28,28,.55);
+  -webkit-backdrop-filter:blur(6px) saturate(1.2); backdrop-filter:blur(6px) saturate(1.2);}
+html:not([data-theme="light"]) .seg button.sel{background:rgba(255,255,255,.16);}
+/* テーマ切替ピルは従来どおり白ピル（濃色文字）で判別を保つ: ID 付きの既存指定が
+   上の .seg button.sel より強く、そのまま効くためここでは触らない */
+html:not([data-theme="light"]) #distSeg{background:rgba(0,0,0,.55);
+  -webkit-backdrop-filter:blur(10px) saturate(1.25); backdrop-filter:blur(10px) saturate(1.25);}
+/* ダーク時タブバー: 真っ黒ベースの濃色68%（透け32%）＋すりガラスぼかし。
+   枠は背景画像の上でもバーの輪郭が消えないよう淡い白のヘアラインにする。
+   選択ピルは半透明の明色で面の透け感と揃える */
+html:not([data-theme="light"]) #tabbar{background:rgba(0,0,0,.68); border-color:rgba(255,255,255,.14);
+  -webkit-backdrop-filter:blur(10px) saturate(1.25);
+  backdrop-filter:blur(10px) saturate(1.25);
+  backdrop-filter:url(#tabGlass) blur(1.2px) saturate(1.2);
+  box-shadow:0 12px 30px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 8px rgba(255,255,255,.05);}
+html:not([data-theme="light"]) #tabbar::before{background:linear-gradient(180deg,rgba(255,255,255,.07) 0%,rgba(255,255,255,.03) 48%,rgba(255,255,255,.01) 100%);}
+html:not([data-theme="light"]) .tab-ind{background:rgba(255,255,255,.14);}
+/* ダーク時も移動中（シャボン玉）は選択ピルの地色を消す: 上の html:not(...) 付き指定が
+   ベースの .tab-ind.bubble{transparent} より詳細度で勝ち、地色がバブルの下に漏れるため、
+   ライト節と同じく同等以上の詳細度でバブル時の透明を明示する */
+html:not([data-theme="light"]) .tab-ind.bubble{background:transparent; background-color:transparent;}
+html:not([data-theme="light"]) .tab-ind.bubble .tab-ind-in{background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.20);
+  box-shadow:inset 0 0 6px rgba(0,0,0,.18);}
+html:not([data-theme="light"]) #toast{background:rgba(20,20,20,.88);
+  -webkit-backdrop-filter:blur(8px) saturate(1.2); backdrop-filter:blur(8px) saturate(1.2);}

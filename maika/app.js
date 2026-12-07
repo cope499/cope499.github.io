@@ -30,8 +30,8 @@ var CIRC=301.6, JP={latMin:31,latMax:45.6,lngMin:129,lngMax:146};
 
 /* ================= state ================= */
 var S={
-  settings:{carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"car",hero:"car",theme:"dark",mapTheme:"dark",snapUrl:"",intervals:{},indicatorBase:{},shakenDate:""},
-  customBg:null, customHero:null,
+  settings:{carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"plain",bgLight:"plain",bgDark:"plain",hero:"car",theme:"dark",mapTheme:"dark",snapUrl:"",avEnabled:true,avLink:true,avVols:[15,22,30,37,45,52,60,72,84,92],avSmooth:true,avPresets:[{name:"プリセット1",vols:[15,22,30,37,45,52,60,72,84,92]},{name:"プリセット2",vols:[15,22,30,37,45,52,60,72,84,92]},null,null,null],avPresetSel:0,avPresetsSeeded:true,avPresetsSeedV2:true,avPresetsSeedV3:true,onboarded:false,btDevice:null,intervals:{},indicatorBase:{},shakenDate:""},
+  customBg:null, customBgLight:null, customBgDark:null, customHero:null,
   maint:[], drives:[], purchases:[],
   tab:"home", settingsPage:null, drawerOpen:false, sheetOpen:null,
   editingMaint:null, editingDrive:null, editingPurchase:null, distPeriod:"day", drivePhotoDraft:undefined, maintSnap:"", indicatorTarget:null, maintFromIndicator:false,
@@ -49,23 +49,48 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 var toastTimer=null;
 function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove("on");},2200);}
 
-/* ================= IndexedDB ================= */
+/* ================= 永続化（IndexedDB + localStorage ミラー） =================
+   設定（オートボリュームのプリセット含む）は kv ストアへの保存が本線。
+   ただし埋め込み WebView や Safari では IndexedDB が開けない／書き込みが
+   完了する前に画面が閉じられることがあり、従来はその失敗を握りつぶして
+   いたため、保存したはずの設定が次回起動で消えていた。
+   対策:
+   - 保存時はその場でスナップショット（ディープコピー）を取り、生きた
+     オブジェクト参照を非同期の書き込みへ渡さない
+   - 設定キーは localStorage にも同期的に二重書きし、読み出し時は
+     タイムスタンプの新しい方を採用する。どちらか一方でも残れば復元でき、
+     アプリをすぐ閉じても同期書き込みの分は残る
+   - DB を開くのに失敗したら dbPromise を捨て、次回の読み書きで再試行する。
+     VersionError（既存 DB の方が新しい）のときはバージョン指定なしで開く */
 var dbPromise=null;
 function idb(){
   if(dbPromise)return dbPromise;
-  dbPromise=new Promise(function(res,rej){
+  var p=new Promise(function(res,rej){
     if(!("indexedDB" in window)){rej(new Error("no idb"));return;}
-    var rq=indexedDB.open("maikaguan-li",2);
-    rq.onupgradeneeded=function(){var d=rq.result;
-      if(!d.objectStoreNames.contains("kv"))d.createObjectStore("kv",{keyPath:"k"});
-      if(!d.objectStoreNames.contains("maint"))d.createObjectStore("maint",{keyPath:"id"});
-      if(!d.objectStoreNames.contains("drives"))d.createObjectStore("drives",{keyPath:"id"});
-      if(!d.objectStoreNames.contains("purchases"))d.createObjectStore("purchases",{keyPath:"id"});
-    };
-    rq.onsuccess=function(){res(rq.result);};
-    rq.onerror=function(){rej(rq.error);};
+    var settled=false;
+    function openDb(withVer){
+      var rq=withVer?indexedDB.open("maikaguan-li",2):indexedDB.open("maikaguan-li");
+      rq.onupgradeneeded=function(){var d=rq.result;
+        if(!d.objectStoreNames.contains("kv"))d.createObjectStore("kv",{keyPath:"k"});
+        if(!d.objectStoreNames.contains("maint"))d.createObjectStore("maint",{keyPath:"id"});
+        if(!d.objectStoreNames.contains("drives"))d.createObjectStore("drives",{keyPath:"id"});
+        if(!d.objectStoreNames.contains("purchases"))d.createObjectStore("purchases",{keyPath:"id"});
+      };
+      rq.onsuccess=function(){if(!settled){settled=true;res(rq.result);}};
+      rq.onerror=function(ev){
+        if(ev&&ev.preventDefault)ev.preventDefault();
+        if(settled)return;
+        var err=rq.error;
+        if(withVer&&err&&err.name==="VersionError"){openDb(false);return;}
+        settled=true; rej(err||new Error("idb open failed"));
+      };
+      rq.onblocked=function(){if(!settled){settled=true;rej(new Error("idb blocked"));}};
+    }
+    openDb(true);
   });
-  return dbPromise;
+  dbPromise=p;
+  p.catch(function(){if(dbPromise===p)dbPromise=null;});
+  return p;
 }
 function idbTx(store,mode,fn){
   return idb().then(function(db){return new Promise(function(res,rej){
@@ -74,8 +99,51 @@ function idbTx(store,mode,fn){
     tx.oncomplete=function(){res(out);}; tx.onerror=function(){rej(tx.error);};
   });});
 }
-function kvGet(k){return idbTx("kv","readonly",function(st){return st.get(k);}).then(function(r){return r?r.v:undefined;}).catch(function(){return memKV[k];});}
-function kvSet(k,v){memKV[k]=v;return idbTx("kv","readwrite",function(st){return st.put({k:k,v:v});}).catch(function(){});}
+/* localStorage ミラー: 対象は設定キーと消去（null）のみ。写真などの大きな
+   データは IndexedDB だけに保存し、localStorage の容量を圧迫しない */
+var LS_PREFIX="maikaguan-li:kv:", LS_MAX=2000000;
+function lsMirrorEligible(k,v){return v===null||k==="settings";}
+function lsRead(k){
+  try{
+    var raw=window.localStorage.getItem(LS_PREFIX+k);
+    if(!raw)return null;
+    var o=JSON.parse(raw);
+    if(!o||typeof o.t!=="number")return null;
+    return o; /* {t, v} */
+  }catch(e){return null;}
+}
+function lsWrite(k,v,t){
+  try{
+    var raw=JSON.stringify({t:t,v:v===undefined?null:v});
+    if(raw.length>LS_MAX)return false;
+    window.localStorage.setItem(LS_PREFIX+k,raw);
+    return true;
+  }catch(e){return false;}
+}
+function kvSnapshot(v){
+  if(v===null||typeof v!=="object")return v;
+  try{return JSON.parse(JSON.stringify(v));}catch(e){return v;}
+}
+function kvGet(k){
+  return idbTx("kv","readonly",function(st){return st.get(k);}).then(function(r){
+    return r?{t:(typeof r.t==="number"?r.t:0),v:r.v}:null;
+  }).catch(function(){return null;}).then(function(fromDb){
+    var fromLs=lsRead(k);
+    var best=fromDb||null;
+    if(fromLs&&(!best||fromLs.t>=best.t))best=fromLs;
+    if(best){memKV[k]=best.v; return best.v;}
+    return memKV[k];
+  });
+}
+/* 戻り値: Promise<boolean>。IndexedDB かミラーのどちらかへ書けたら true、
+   両方失敗したら false（呼び出し側で保存失敗を表示できるようにする） */
+function kvSet(k,v){
+  var snap=kvSnapshot(v);
+  memKV[k]=snap;
+  var t=Date.now();
+  var lsOk=lsMirrorEligible(k,snap)?lsWrite(k,snap,t):false;
+  return idbTx("kv","readwrite",function(st){return st.put({k:k,v:snap,t:t});}).then(function(){return true;}).catch(function(){return lsOk;});
+}
 function putRec(store,rec){return idbTx(store,"readwrite",function(st){return st.put(rec);}).catch(function(){});}
 function delRec(store,id){return idbTx(store,"readwrite",function(st){return st.delete(id);}).catch(function(){});}
 function allRecs(store){return idbTx(store,"readonly",function(st){return st.getAll();}).catch(function(){return [];});}
@@ -84,11 +152,36 @@ var memKV={};
 
 /* ================= settings / theme ================= */
 function accentHex(){return (ACCENTS[S.settings.accent]||ACCENTS.mono).hex;}
+/* 背景はライト／ダーク別々: 現在のテーマに対応する設定キーを返す */
+function bgKeyForTheme(th){return th==="light"?"bgLight":"bgDark";}
+function bgValueForTheme(th){
+  var k=bgKeyForTheme(th);
+  var v=S.settings[k];
+  if(v===undefined||v===null||v==="")v=S.settings.bg||"plain";
+  return v;
+}
+function customBgForTheme(th){
+  if(th==="light")return S.customBgLight||S.customBg||null;
+  return S.customBgDark||S.customBg||null;
+}
+function currentBgValue(){return bgValueForTheme(S.settings.theme==="light"?"light":"dark");}
 function themeSrc(which){
-  var v=which==="bg"?S.settings.bg:S.settings.hero;
+  if(which==="hero"){
+    var hv=S.settings.hero;
+    if(hv==="plain")return "";
+    if(hv==="customHero"&&S.customHero)return S.customHero;
+    for(var hi=0;hi<THEMES.length;hi++)if(THEMES[hi].id===hv)return THEMES[hi].src;
+    return "assets/bg-car.jpg";
+  }
+  /* which: "bg" = 現在のテーマ, "bgLight" / "bgDark" = 指定テーマ */
+  var th=which==="bgLight"?"light":which==="bgDark"?"dark":(S.settings.theme==="light"?"light":"dark");
+  var v=bgValueForTheme(th);
   if(v==="plain")return "";
-  if(v==="customBg"&&S.customBg)return S.customBg;
-  if(v==="customHero"&&S.customHero)return S.customHero;
+  if(v==="customBg"){
+    var cd=customBgForTheme(th);
+    if(cd)return cd;
+    return "";
+  }
   for(var i=0;i<THEMES.length;i++)if(THEMES[i].id===v)return THEMES[i].src;
   return "assets/bg-car.jpg";
 }
@@ -103,17 +196,17 @@ function applyTheme(){
   document.documentElement.setAttribute("data-theme",th);
   S.settings.mapTheme=th;
   var tcm=document.querySelector('meta[name="theme-color"]');
-  if(tcm)tcm.setAttribute("content",th==="light"?"#eceef1":"#0b0d16");
+  if(tcm)tcm.setAttribute("content",th==="light"?"#ffffff":"#000000");
   document.documentElement.style.setProperty("--accent",accentHex());
-  /* 無地: 背景とヒーローは完全に独立。背景で無地を選んでもヒーローはヒーロー側の選択のまま、
-     ヒーローが無地になるのはヒーロー側で無地を選んだときだけ（逆も同様）。
-     色は CSS 変数 --plain-bg / --plain-hero でテーマ連動 */
-  var bgPlain=S.settings.bg==="plain";
+  /* 背景は無地固定（背景の選択・アップロードは廃止）。テーマ切替で変わるのは無地の色だけで、
+     CSS 変数 --plain-bg がテーマ連動で担う（ライトは純白、ダークは濃色）。
+     旧設定に背景画像の値が残っていても、ここでは常に無地として扱う。
+     背景とヒーロー（車画像）は完全に独立で、ヒーローはテーマ共通のまま */
+  S.settings.bg="plain"; S.settings.bgLight="plain"; S.settings.bgDark="plain";
   var bgEl=$("bg");
-  bgEl.classList.toggle("plain",bgPlain);
-  if(bgPlain)bgEl.style.backgroundImage="none";
-  else bgEl.style.backgroundImage="url('"+themeSrc("bg")+"')";
-  var shadeEl=$("bgShade"); if(shadeEl)shadeEl.classList.toggle("plain",bgPlain);
+  bgEl.classList.add("plain");
+  bgEl.style.backgroundImage="none";
+  var shadeEl=$("bgShade"); if(shadeEl)shadeEl.classList.add("plain");
   /* 車画像（ヒーロー）はアップロードした画像のみを使う。プリセット選択は廃止したので、
      アップロードがなければ画像を出さず、プレースホルダ表示にする（背景側の選択とは無関係） */
   var hasHero=!!S.customHero;
@@ -137,7 +230,6 @@ function applyTheme(){
   if(tseg){var tch=tseg.children; for(var ti=0;ti<tch.length;ti++)tch[ti].classList.toggle("sel",tch[ti].getAttribute("data-th")===th);}
   var sw=$("accentSwatches").children;
   for(var j=0;j<sw.length;j++)sw[j].classList.toggle("sel",sw[j].getAttribute("data-ac")===S.settings.accent);
-  markThumbSel("bgGrid",S.settings.bg);
 }
 function markThumbSel(gridId,val){var g=$(gridId);if(!g)return;var b=g.children;for(var i=0;i<b.length;i++)b[i].classList.toggle("sel",b[i].getAttribute("data-v")===val);}
 function saveSettings(){return kvSet("settings",S.settings);}
@@ -149,18 +241,23 @@ function syncAutoRecToggle(){
   t.setAttribute("aria-pressed",String(on));
 }
 function buildThumbGrid(gridId,kind){
-  var g=$(gridId); g.innerHTML="";
+  var g=$(gridId); if(!g)return; g.innerHTML="";
   THEMES.forEach(function(t){
     var b=document.createElement("button"); b.setAttribute("data-v",t.id);
     b.innerHTML='<img src="'+t.src+'" alt="'+esc(t.name)+'"><span class="cap">'+esc(t.name)+"</span>";
-    b.addEventListener("click",function(){S.settings[kind]=t.id;saveSettings();applyTheme();drawFallbackMap();});
+    b.addEventListener("click",function(){S.settings[kind]=t.id; if(kind==="bgLight"||kind==="bgDark"){ /* 現在テーマ側なら即反映、反対側は保存のみ */ } saveSettings();applyTheme();drawFallbackMap();});
     g.appendChild(b);
   });
   var bp=document.createElement("button"); bp.setAttribute("data-v","plain"); bp.setAttribute("aria-label","無地");
-  bp.innerHTML='<span class="plainThumb" aria-hidden="true"></span><span class="cap">無地</span>';
+  var plainCls=kind==="bgLight"?"plainThumb plainThumbLight":kind==="bgDark"?"plainThumb plainThumbDark":"plainThumb";
+  bp.innerHTML='<span class="'+plainCls+'" aria-hidden="true"></span><span class="cap">無地</span>';
   bp.addEventListener("click",function(){S.settings[kind]="plain";saveSettings();applyTheme();drawFallbackMap();});
   g.appendChild(bp);
-  var customVal=kind==="bg"?"customBg":"customHero", customData=kind==="bg"?S.customBg:S.customHero;
+  var customVal, customData;
+  if(kind==="bgLight"){customVal="customBg"; customData=S.customBgLight||S.customBg;}
+  else if(kind==="bgDark"){customVal="customBg"; customData=S.customBgDark||S.customBg;}
+  else if(kind==="bg"){customVal="customBg"; customData=S.customBg;}
+  else {customVal="customHero"; customData=S.customHero;}
   if(customData){
     var b2=document.createElement("button"); b2.setAttribute("data-v",customVal);
     b2.innerHTML='<img src="'+customData+'" alt="アップロード画像"><span class="cap">カスタム</span>';
@@ -169,7 +266,7 @@ function buildThumbGrid(gridId,kind){
   }
 }
 function buildSettingsUI(){
-  buildThumbGrid("bgGrid","bg"); /* ヒーロー画像はアップロードのみのため選択グリッドは作らない */
+  /* 背景は無地固定で選択グリッドは廃止。ヒーロー画像はアップロードのみ・テーマ共通 */
   var sw=$("accentSwatches"); sw.innerHTML="";
   Object.keys(ACCENTS).forEach(function(k){
     var b=document.createElement("button"); b.className="swatch"; b.setAttribute("data-ac",k); b.setAttribute("aria-label",ACCENTS[k].name);
@@ -239,20 +336,20 @@ function readImageFile(file,cb){
 }
 
 /* ================= tabs / drawer / sheets ================= */
-var SETTINGS_PAGES={general:"設定",vehicle:"車両・整備",exchange:"交換履歴",record:"記録・データ",guide:"使い方"};
+var SETTINGS_PAGES={general:"設定",vehicle:"車両・整備",trips:"走行の記録",exchange:"交換履歴",record:"記録・データ"};
 function openSettingsPage(page){
   if(!SETTINGS_PAGES[page])return;
   S.settingsPage=page;
   document.documentElement.classList.add("settings-open");
   closeDrawer();
-  ["home","maint","drive"].forEach(function(t){$("view-"+t).classList.remove("on");});
+  ["home","drive","autovol"].forEach(function(t){$("view-"+t).classList.remove("on");});
   var sv=$("view-settings"); if(sv){sv.classList.add("on"); sv.scrollTop=0; sv.style.transform="";}
   Object.keys(SETTINGS_PAGES).forEach(function(k){
     var el=$("spage-"+k); if(el)el.classList.toggle("on",k===page);
   });
   var tt=$("settingsPageTitle"); if(tt)tt.textContent=SETTINGS_PAGES[page];
   if(page==="exchange")renderExchangeList();
-  updateFab();
+  if(page==="trips")renderDistChart();
 }
 function closeSettingsPage(){
   S.settingsPage=null;
@@ -260,22 +357,16 @@ function closeSettingsPage(){
   document.documentElement.classList.remove("settings-drag");
   var sv=$("view-settings"); if(sv){sv.classList.remove("on"); sv.style.transform="";}
 }
-/* 「＋」（購入を記録）ボタンは、購入履歴が常時表示される履歴タブでは常に出す。
-   他タブ・設定ページ表示中は出さない */
-function updateFab(){
-  var f=$("fabAdd"); if(!f)return;
-  f.classList.toggle("on",S.tab==="maint"&&!S.settingsPage);
-}
 function switchTab(name){
   S.tab=name;
   closeSettingsPage();
-  ["home","maint","drive"].forEach(function(t){$("view-"+t).classList.toggle("on",t===name);});
+  ["home","drive","autovol"].forEach(function(t){$("view-"+t).classList.toggle("on",t===name);});
   var btns=document.querySelectorAll(".tabbtn");
   for(var i=0;i<btns.length;i++)btns[i].setAttribute("aria-selected",String(btns[i].getAttribute("data-tab")===name));
-  updateFab();
   moveTabInd(false);
-  if(name==="maint"){renderMaintList(); renderDistChart();}
   if(name==="drive"){setTimeout(function(){resizeFallback();initLeafMap();drawFallbackMap();drawLeafAll();},60);}
+  if(name==="autovol"){if(typeof avOnTabShow==="function")avOnTabShow();}
+  else if(typeof avOnTabHide==="function")avOnTabHide();
 }
 /* ===== カーナビ移植: 滑るピル＋シャボン玉（指追従・バネ揺れ・拡大鏡アイコン・長押し） ===== */
 var tabbarEl=null, tabIndEl=null;
@@ -475,8 +566,10 @@ function setPushPx(px){
   var W=drawerPushMax();
   var r=W?Math.max(0,Math.min(52,52*px/W)):0;
   root.setProperty("--crr",r+"px");
+  /* ダーク時の境目ハイライト（#app::after）の濃さも開き具合に比例させる */
+  root.setProperty("--edge",W?String(Math.max(0,Math.min(1,px/W))):"0");
 }
-function clearPush(){var root=document.documentElement.style;root.removeProperty("--push");root.removeProperty("--crr");}
+function clearPush(){var root=document.documentElement.style;root.removeProperty("--push");root.removeProperty("--crr");root.removeProperty("--edge");}
 /* ドロワーの現在位置（translateX）。ドラッグとアニメーションの双方から更新する */
 var drawerCurTx=null, drawerAnim=null;
 function bezEase(t){
@@ -623,9 +716,12 @@ document.addEventListener("touchmove",function(e){
 document.addEventListener("contextmenu",function(e){if(!e.target.closest("input,textarea,select"))e.preventDefault();});
 
 /* 画面のどこからでも右スワイプでドロワーを指追従開閉 + タブスワイプ
-   ※ ホーム／履歴タブだけは例外: 横スワイプ自体を使わない（指追従でコンテンツが横に動くことも、
-     スワイプでタブが切り替わることもない）。無効化は touchstart（ドラッグ候補を作らない）と
-     touchend（タブ遷移判定の手前で打ち切る）の2か所で行う
+   ※ ドロワー（サイドバー）の右スワイプ開閉は全タブ・全カードで有効にする:
+     ホーム／履歴／ドライブどのタブでも、ヒーロー・走行距離・ゲージ・統計・一覧・
+     グラフ・記録パネルなど各カードの上から始めた右スワイプで開けるようにする。
+     ホーム／履歴で無効のままにするのは「スワイプでタブが切り替わる」遷移だけ
+     （コンテンツが横にずれる・タブが切り替わる動きは出さない）。タブ遷移の無効化は
+     touchend の遷移判定の手前でのみ行い、ドロワーのドラッグ候補は全タブで作る
    開く: メイン画面では開始位置を問わず、右向きで横成分が縦成分を十分上回るドラッグが対象
    （縦スクロール・シート操作と競合させないため、横が支配的な動きでのみ発火させる）。
    閉じる: 開いている間は画面の全域が対象。ドロワー内の入力欄・トグル類の上、タブバーの上、
@@ -767,6 +863,7 @@ document.addEventListener("touchstart",function(e){
   tsX=t.clientX; tsY=t.clientY; tsT=Date.now(); tsOnMap=!!e.target.closest("#mapBox"); tsOnTab=!!e.target.closest("#tabbar");
   drawerDrag=null; settingsDrag=null;
   if(anySheetOpen())return;
+  if(window.__obOpen)return; /* 初期設定スライド表示中は背面のドロワー開閉スワイプを止める */
   /* 設定ページ表示中はドロワー開閉の候補を作らず、代わりに「指追従で戻る」候補を作る:
      左端からでも画面のどこからでも、右向きの横ドラッグで設定ページが指に追従する。
      ここでは候補を作るだけで何も横取りしないので、タップや縦スクロールは従来通り働く */
@@ -775,10 +872,12 @@ document.addEventListener("touchstart",function(e){
     settingsDrag={startX:tsX,startY:tsY,tx:0,active:false,lastX:tsX,lastT:Date.now(),vx:0};
     return;
   }
-  /* ホーム／履歴タブでは横スワイプを一切使わない: ドロワーの指追従ドラッグ候補自体を作らないので、
-     左右どちらのスワイプでもコンテンツが横に動くことはない。ドロワーの開閉はメニューボタンの
-     タップ、閉じる操作はスクリムのタップでも行える。タブ遷移側の無効化は touchend 側で行う */
-  if(S.tab==="home"||S.tab==="maint")return;
+  /* 全タブ共通: ホーム／履歴／ドライブいずれのタブでも、どのカードの上からでも
+     右スワイプでドロワー（サイドバー）を開けるよう、ここでタブによる打ち切りはしない。
+     以前はホーム／履歴で候補自体を作らないようにしていたため、この2タブでは
+     右スワイプでサイドバーが出なくなっていた。ホーム／履歴で止めるのは
+     touchend 側の「スワイプでタブ遷移」だけで、ドロワーの開閉は対象外とする。
+     開いている間の閉じるドラッグも同様に全タブで候補を作る */
   if(S.drawerOpen){
     /* 開いている間は開始位置を問わない: ドロワー内の入力欄・トグル・ボタンの上でも、タブバーの上でも、
        右にずれて見えているメイン画面（スクリム越しのカードやボタン）の上でも、メニューボタン上でも
@@ -789,7 +888,12 @@ document.addEventListener("touchstart",function(e){
     drawerDrag={mode:"close",startX:tsX,startY:tsY,baseTx:0,tx:0,active:false,lastX:tsX,lastT:Date.now(),vx:0};
   }else{
     if(e.target.closest("input,textarea,select"))return;
-    if(e.target.closest("#distChart"))return; /* グラフの横スクロールをドロワー開閉ドラッグに横取りさせない */
+    /* 走行距離グラフのカードも右スワイプ対応にする: グラフがまだ右方向へスクロールできる間
+       （scrollLeft が残っている間）はグラフの横スクロールを優先して候補を作らないが、
+       左端まで遡り切った位置（scrollLeft≒0）からの右スワイプはグラフでは消費できないので
+       ドロワーに渡す。グラフ以外の部分（見出し・合計など）から始めた場合は通常どおり候補を作る */
+    var distScroller=e.target.closest("#distChart .distScroll");
+    if(distScroller&&distScroller.scrollLeft>1)return;
     if(e.target.closest("#dialogWrap,#confirmWrap"))return;
     /* メイン画面では開始位置を問わない: どこから始めても候補にする（タブバーの上だけはタブ操作専用）。
        実際に開くかどうかは touchmove 側で「横が縦を十分上回る」場合にだけ決める */
@@ -872,6 +976,7 @@ document.addEventListener("touchend",function(e){
   var dx=t.clientX-tsX, dy=t.clientY-tsY;
   if(tsOnTab)return;
   if(anySheetOpen())return;
+  if(window.__obOpen)return;
   if(S.drawerOpen)return;
   if(S.settingsPage){
     /* 設定ページ表示中: 右スワイプ（左端からのドラッグ含む）でサイドバーを開かず、
@@ -882,10 +987,11 @@ document.addEventListener("touchend",function(e){
   }
   if(Math.abs(dy)>70||Date.now()-tsT>600)return;
   if(tsOnMap||Math.abs(dx)<64)return;
-  /* ホーム／履歴タブでは左右どちらのスワイプでもタブ遷移しない（切替はタブボタンのタップのみ）。
-     履歴タブのグラフ横スクロール中に指を離しても、ここで遷移に化けることはない */
-  if(S.tab==="home"||S.tab==="maint")return;
-  var order=["home","maint","drive"], i=order.indexOf(S.tab);
+  /* ホーム／オートボリュームタブでは左右どちらのスワイプでもタブ遷移しない（切替はタブボタンのタップのみ）。
+     ※ ここで止めるのはタブ遷移だけ: 右スワイプでサイドバー（ドロワー）を開く処理は
+       この関数の冒頭の endDrawerDrag で既に処理済みなので、この打ち切りの影響は受けない */
+  if(S.tab==="home"||S.tab==="autovol")return;
+  var order=["home","drive","autovol"], i=order.indexOf(S.tab);
   if(dx<0&&i<2)switchTab(order[i+1]);
   if(dx>0&&i>0)switchTab(order[i-1]);
 },{passive:true,capture:true});
@@ -968,44 +1074,21 @@ function renderHome(){
   $("cntMaint").textContent=S.maint.length+"件";
   var cntP=$("cntPurchases"); if(cntP)cntP.textContent=S.purchases.length+"件";
   $("cntDrives").textContent=S.drives.length+"件";
+  /* ホームに出す履歴は交換履歴だけ（取り替えたエンジンオイル等の記録。走行の記録は出さない） */
   var rb=$("recentBox"); rb.innerHTML="";
-  var items=[];
-  S.maint.slice().sort(function(a,b){return b.ts-a.ts;}).slice(0,2).forEach(function(r){items.push({k:"m",r:r});});
-  S.drives.slice().sort(function(a,b){return b.startedAt-a.startedAt;}).slice(0,2).forEach(function(d){items.push({k:"d",r:d});});
-  items.sort(function(a,b){return (b.k==="m"?b.r.ts:b.r.startedAt)-(a.k==="m"?a.r.ts:a.r.startedAt);});
-  if(!items.length)rb.innerHTML='<div class="empty">記録がありません</div>';
-  items.slice(0,3).forEach(function(it){
+  var recents=S.maint.slice().sort(function(a,b){return b.ts-a.ts;}).slice(0,3);
+  if(!recents.length)rb.innerHTML='<div class="empty">交換履歴がありません</div>';
+  recents.forEach(function(r){
     var b=document.createElement("button"); b.className="rowItem";
-    if(it.k==="m")b.innerHTML='<div class="grow"><div class="t1">'+esc(it.r.type)+'</div><div class="t2">'+fmtDate(it.r.ts)+" ・ "+fmtInt(it.r.odo)+" km"+(it.r.brand?" ・ "+esc(it.r.brand):"")+"</div></div>"+(it.r.cost?'<span class="amt">¥'+fmtInt(it.r.cost)+"</span>":"");
-    else b.innerHTML='<div class="grow"><div class="t1">走行 '+fmtKm(it.r.distance||0)+'</div><div class="t2">'+fmtDateTime(it.r.startedAt)+"</div></div>";
-    b.addEventListener("click",function(){if(it.k==="m")openMaintSheet(it.r);else openDriveSheet(it.r);});
+    b.innerHTML='<div class="grow"><div class="t1">'+esc(r.type)+'</div><div class="t2">'+fmtDate(r.ts)+" ・ "+fmtInt(r.odo)+" km"+(r.brand?" ・ "+esc(r.brand):"")+"</div></div>"+(r.cost?'<span class="amt">¥'+fmtInt(r.cost)+"</span>":"");
+    b.addEventListener("click",function(){openMaintSheet(r);});
     rb.appendChild(b);
   });
   renderDistChart();
 }
 function renderMaintList(){
-  /* 一覧は「購入履歴」ひとつに統一する。交換も購入の一種として扱い、
-     購入記録（＋からの自由入力）と交換記録を時系列で混ぜて並べる。
-     交換記録の行は購入としての項目（品名=整備項目名・銘柄・費用・日付）で出し、
-     実施時の走行距離など整備寄りの項目は行には出さない（保存データはそのまま残す） */
-  updateFab();
-  var box=$("purchaseList"); if(!box)return; box.innerHTML="";
-  var items=[];
-  S.maint.forEach(function(r){items.push({k:"m",r:r,ts:r.ts});});
-  S.purchases.forEach(function(r){items.push({k:"p",r:r,ts:r.ts});});
-  items.sort(function(a,b){return b.ts-a.ts;});
-  if(!items.length){box.innerHTML='<div class="empty">購入履歴がありません</div>';return;}
-  items.forEach(function(it){
-    var r=it.r, b=document.createElement("button"); b.className="rowItem";
-    if(it.k==="m"){
-      b.innerHTML='<div class="grow"><div class="t1">'+esc(r.type)+'</div><div class="t2">'+fmtDate(r.ts)+(r.brand?" ・ "+esc(r.brand):"")+(r.memo?" ・ "+esc(r.memo):"")+"</div></div>"+(r.cost?'<span class="amt">¥'+fmtInt(r.cost)+"</span>":"");
-      b.addEventListener("click",function(){openMaintSheet(r);});
-    }else{
-      b.innerHTML='<div class="grow"><div class="t1">'+esc(r.name)+'<span class="buyTag">購入</span></div><div class="t2">'+fmtDate(r.ts)+(r.memo?" ・ "+esc(r.memo):"")+"</div></div>"+(r.cost?'<span class="amt">¥'+fmtInt(r.cost)+"</span>":"");
-      b.addEventListener("click",function(){openPurchaseSheet(r);});
-    }
-    box.appendChild(b);
-  });
+  /* 購入履歴の追加は廃止し、購入一覧の表示もやめた（既存の購入データ自体は保持する）。
+     履歴の一覧はサイドバーの「交換履歴」ページだけになり、ここではその最新化だけを行う */
   renderExchangeList();
 }
 /* ================= 交換履歴（サイドバーの専用ページ） =================
@@ -1094,28 +1177,8 @@ function renderDistChart(){
     }
   }
 }
-/* ================= 購入記録（履歴タブの＋から登録） =================
-   ドロップダウンではなく、買ったものを自分で書く自由入力。
-   インジケーターの「交換した」とは役割を分け、購入の登録ではインジケーターをリセットしない */
-function openPurchaseSheet(rec){
-  S.editingPurchase=rec?rec.id:null;
-  $("purchaseSheetTitle").textContent=rec?"購入を編集":"購入を記録";
-  $("pName").value=rec?rec.name:"";
-  $("pDate").value=new Date(rec?rec.ts:Date.now()).toISOString().slice(0,10);
-  $("pCost").value=rec?(rec.cost||""):"";
-  $("pMemo").value=rec?(rec.memo||""):"";
-  $("purchaseDeleteRow").style.display=rec?"flex":"none";
-  openSheet("sheetPurchase");
-}
-function savePurchase(){
-  var name=$("pName").value.trim();
-  if(!name){toast("買ったものを入力してください");return;}
-  var dv=$("pDate").value, ts=dv?new Date(dv+"T12:00:00").getTime():Date.now();
-  var rec={id:S.editingPurchase||uid(),name:name,ts:ts,cost:parseInt($("pCost").value,10)||0,memo:$("pMemo").value.trim()};
-  var ix=S.purchases.findIndex(function(r){return r.id===rec.id;});
-  if(ix>=0)S.purchases[ix]=rec; else S.purchases.push(rec);
-  putRec("purchases",rec); closeSheet(); renderMaintList(); renderHome(); toast("保存しました");
-}
+/* 購入履歴の追加は廃止: 登録導線（＋ボタン）・入力シート・購入一覧は撤去した。
+   既存の購入データ（purchases ストア）は削除せず、そのまま保持する */
 function fillMaintTypes(sel){
   var s=$("mType"); s.innerHTML="";
   MAINT_TYPES.forEach(function(t){var o=document.createElement("option");o.value=t.name;o.textContent=t.name;s.appendChild(o);});
@@ -1218,7 +1281,10 @@ function openIndicatorSheet(it){
 
 /* ================= drives list / detail ================= */
 function renderDriveList(){
-  var box=$("driveList"); box.innerHTML="";
+  /* 走行履歴のリストは追跡画面から撤去済み（履歴は地図上の軌跡の線でのみ残す）。
+     要素が無い画面では何もしない */
+  var box=$("driveList"); if(!box)return;
+  box.innerHTML="";
   var list=S.drives.slice().sort(function(a,b){return b.startedAt-a.startedAt;});
   if(!list.length){box.innerHTML='<div class="empty">走行記録がありません</div>';return;}
   list.forEach(function(d){
@@ -1261,7 +1327,6 @@ function updateRecUI(){
   $("recNums").style.display=S.rec.active?"flex":"none";
   $("recBtnsIdle").style.display=S.rec.active?"none":"flex";
   $("recBtnsRun").style.display=S.rec.active?"flex":"none";
-  $("recNote").classList.toggle("on",S.rec.active);
   /* 待機中は記録開始ボタンだけになるので、囲むカードを外してボタンだけの表示にする */
   var rp=$("recPanel"); if(rp)rp.classList.toggle("bare",!S.rec.active);
 }
@@ -1372,7 +1437,7 @@ function drawFallbackMap(){
   resizeFallback();
   var ctx=c.getContext("2d"), w=c.width, h=c.height;
   var dark=S.settings.mapTheme==="dark";
-  ctx.fillStyle=dark?"#1d2a44":"#e8ebee"; ctx.fillRect(0,0,w,h);
+  ctx.fillStyle=dark?"#000000":"#e8ebee"; ctx.fillRect(0,0,w,h);
   ctx.strokeStyle=dark?"rgba(255,255,255,.06)":"rgba(20,30,40,.06)"; ctx.lineWidth=1;
   for(var gx=0;gx<w;gx+=w/8){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,h);ctx.stroke();}
   for(var gy=0;gy<h;gy+=h/8){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(w,gy);ctx.stroke();}
@@ -1399,7 +1464,6 @@ function drawFallbackMap(){
     ctx.stroke();
   });
   ctx.globalAlpha=1;
-  $("mapChip").textContent=anySnapped()?"軌跡プレビュー（吸着済み）":"軌跡プレビュー（日本全国）";
 }
 function drawLive(){ if(leafMap){drawLeafLive();} else {drawFallbackMap();} }
 
@@ -1494,7 +1558,6 @@ function initLeafMap(){
   /* ズームが変わるたびに軌跡線の太さをその拡大率に合わせて付け替える */
   leafMap.on("zoomend",refreshTrackWeights);
   attachLeafBase();
-  $("mapChip").textContent="日本全国";
   drawLeafAll();
   return true;
 }
@@ -1511,7 +1574,6 @@ function drawLeafAll(){
       leafPolys.push(makeTrackLine(path,false));
     });
   });
-  $("mapChip").textContent=anySnapped()?"軌跡（吸着済み）":"日本全国";
   if(pts.length&&!leafFitted){ try{leafMap.fitBounds(pts,{padding:[18,18]}); leafFitted=true; }catch(e){} }
   drawLeafLive();
 }
@@ -1596,6 +1658,736 @@ function ensureSnaps(){
   });
 }
 
+/* ================= オートボリューム（速度連動音量） =================
+   GPS速度に応じて目標音量を決める。音量は固定の速度ポイントごとに持ち、
+   低速域は10 km/h刻みで細かく刻む（0,10,20,…,60,80,100,120 km/h）。
+   ポイント間は単調3次補間（Fritsch–Carlson）で滑らかにつなぐので、グラフは
+   階段にならず、目標音量も速度に合わせて連続的に変化する。
+   カーブは全速度域で単調非減少（速度が上がって音量が下がることはない）。
+   ポイントの値を変えると、前後のポイントも指数関数的に連動する: 変化量に
+   減衰率 AV_SPREAD_RATIO（1ポイント離れるごとに 1/2）を距離の累乗で掛けた分だけ
+   前後も動き（隣は変化量の 1/2、その隣は 1/4、…）、離れるほど影響が小さくなる
+   （avSpreadExp）。その上で単調非減少が崩れる場合は押し上げ／引き下げで保つ
+   （avEnforceMono）。
+   この連動は設定 avLink（既定オン）のスイッチでオン・オフできる。オフのときは
+   変えたポイントだけを 0〜100 の全範囲で設定でき、前後の値へ指数連動はしない。
+   単調非減少は従来の単調化（avEnforceMono、必要なら前後を押し広げる）で保ち、
+   隣接ポイントの値で対象ポイントをクランプすることはしない。
+   ポイントごとの音量（%）は settings.avVols に AV_KNOTS と同じ並びで保存する。
+   上部の「ボリューム」スライダーを手で動かすと、現在の速度に最も近い速度ポイントの
+   音量設定自体がその値に書き換わり、前後も指数連動してカーブ全体へ即座に反映される。
+   GPSの監視はオートボリュームタブを表示している間だけ行い、離れたら止める */
+var avWatchId=null, avLastPos=null, avSpeedKmh=null, avGpsMsg="GPS待機中", avVolAdjusting=false;
+var AV_KNOTS=[0,10,20,30,40,50,60,80,100,120];
+var AV_DEFAULT_VOLS=[15,22,30,37,45,52,60,72,84,92];
+/* プリセットの既定値: 初期状態で登録済みなのはこの2つだけ。
+   名前は「プリセット1」「プリセット2」で、設定内容（カーブ）は2つとも
+   カーブ自体の既定値（AV_DEFAULT_VOLS）そのもので同一にする。
+   残りの枠（最大5枠まで）は空きで、ユーザーが編集モードから追加する。
+   既存ユーザーの空き枠へも、初回だけこの2つを埋める（init のシード処理） */
+var AV_PRESET_MAX=5;
+var AV_DEFAULT_PRESETS=[
+  {name:"プリセット1",vols:[15,22,30,37,45,52,60,72,84,92]},
+  {name:"プリセット2",vols:[15,22,30,37,45,52,60,72,84,92]}
+];
+/* 初期状態のプリセット配列（最大枠まで null で埋めた5枠分を返す） */
+function avDefaultPresets(){
+  var out=[];
+  for(var i=0;i<AV_PRESET_MAX;i++){
+    var p=AV_DEFAULT_PRESETS[i];
+    out.push(p?{name:p.name,vols:p.vols.slice()}:null);
+  }
+  return out;
+}
+/* 単調非減少の強制。changedIdx のポイントはユーザーが決めた値をそのまま残し、
+   それより高速側は「前のポイント以下にならない」よう押し上げ、低速側は
+   「次のポイント以上にならない」よう引き下げて連動させる。
+   changedIdx が無効なときは低速側の値を基準に全体を押し上げて揃える */
+function avEnforceMono(vols,changedIdx){
+  var n=vols.length, i;
+  if(typeof changedIdx==="number"&&changedIdx>=0&&changedIdx<n){
+    for(i=changedIdx+1;i<n;i++)if(vols[i]<vols[i-1])vols[i]=vols[i-1];
+    for(i=changedIdx-1;i>=0;i--)if(vols[i]>vols[i+1])vols[i]=vols[i+1];
+  }else{
+    for(i=1;i<n;i++)if(vols[i]<vols[i-1])vols[i]=vols[i-1];
+  }
+  return vols;
+}
+/* 指数連動: changedIdx のポイントを newVal に変えたとき、その変化量を
+   前後のポイントへ指数関数的に伝える。伝わり方は「1ポイント離れるごとに
+   AV_SPREAD_RATIO 倍」で、隣は変化量の 1/2、その隣は 1/4、さらに離れると
+   1/8, 1/16, … と急速に小さくなる。伝えた後は avEnforceMono で単調非減少を保つ。
+   ドラッグ中は開始時点のカーブを基準（avSpreadAnchor）に変化量の累計から
+   毎回計算し直す: 1ずつの小さな刻みでも、丸めで遠いポイントへの伝わりが
+   消えてしまわないようにするため。操作が終わったら avSpreadEnd で基準を捨てる */
+var AV_SPREAD_RATIO=0.5;
+var avSpreadAnchor=null;
+function avSpreadExp(vols,changedIdx,newVal){
+  var n=vols.length;
+  if(typeof changedIdx!=="number"||changedIdx<0||changedIdx>=n){
+    return avEnforceMono(vols.slice(),changedIdx);
+  }
+  var target=Math.max(0,Math.min(100,Math.round(newVal)));
+  if(S.settings.avLink===false){
+    /* 連動オフ: 変えたポイントだけを 0〜100 の全範囲で設定し、前後の値へは
+       指数連動させない。単調非減少は従来の単調化（avEnforceMono）で保ち、
+       必要なら前後を押し広げる。隣接ポイントの値へのハードクランプはしない:
+       クランプすると可動域が前後の値の範囲内に狭まって調節できなくなる */
+    var solo=vols.slice();
+    solo[changedIdx]=target;
+    avSpreadAnchor=null;
+    return avEnforceMono(solo,changedIdx);
+  }
+  if(!avSpreadAnchor||avSpreadAnchor.idx!==changedIdx||avSpreadAnchor.base.length!==n){
+    avSpreadAnchor={idx:changedIdx,base:vols.slice(),baseVal:vols[changedIdx]};
+  }
+  var base=avSpreadAnchor.base, delta=target-avSpreadAnchor.baseVal, out=[];
+  for(var j=0;j<n;j++){
+    if(j===changedIdx){out.push(target); continue;}
+    var w=Math.pow(AV_SPREAD_RATIO,Math.abs(j-changedIdx));
+    out.push(Math.max(0,Math.min(100,Math.round(base[j]+delta*w))));
+  }
+  return avEnforceMono(out,changedIdx);
+}
+function avSpreadEnd(){ avSpreadAnchor=null; }
+function avVols(){
+  var v=Array.isArray(S.settings.avVols)?S.settings.avVols:[];
+  var out=AV_KNOTS.map(function(_,i){
+    var x=parseInt(v[i],10);
+    return isNaN(x)?AV_DEFAULT_VOLS[i]:Math.max(0,Math.min(100,x));
+  });
+  /* 旧データに単調でない並びが残っていても、読み出し時点で必ず単調非減少に揃える */
+  return avEnforceMono(out,-1);
+}
+/* 音量カーブのプリセット: 最大5枠（settings.avPresets、未登録は null）。
+   既定で登録済みなのは2つだけ（AV_DEFAULT_PRESETS。新規・全体リセット時は
+   この2つ＋空き3枠になり、既存ユーザーの空き枠は init で初回だけ2つを埋める）。
+   追加は最大3つまで（合計5つまで）。削除は残り1つになるまで可能で、
+   最低1つは必ず残る（最後の1つは削除できない）。
+   選択はドロップダウンではなくiOS設定風のリスト行で行う（走行中の操作を
+   簡単にするため）。リストには登録済みのプリセットだけを行に出し、
+   空き枠の行は出さない。登録済みの行を押すとそのカーブが現在のカーブに適用される。
+   プリセット選択中にカーブを変えると、その変更は選択中のプリセットへ
+   その場で書き戻される（自動保存。保存ボタンは置かない。選択も外れない）。
+   「編集」ボタンで編集モードに入ると、リスト末尾に「追加」行が出て、
+   タップで現在のカーブが新しいプリセットとして追加される。
+   編集モードでは行タップで編集対象を選択でき、名前の変更は各行の名前表示
+   そのものがテキストボックスに変わってその場で書き換えられる。
+   リセットと削除は編集パネル側のボタンから、選択中のプリセットに対して行う */
+function avPresets(){
+  var p=Array.isArray(S.settings.avPresets)?S.settings.avPresets:[];
+  var out=[];
+  for(var i=0;i<AV_PRESET_MAX;i++){
+    var s=p[i];
+    if(s&&Array.isArray(s.vols)){
+      out.push({name:(typeof s.name==="string"&&s.name)?s.name:("プリセット"+(i+1)),vols:s.vols});
+    }else out.push(null);
+  }
+  return out;
+}
+/* プリセット選択中のカーブ変更を、選択中のプリセットへ即書き戻す（自動保存）。
+   未選択のとき、または選択枠が未登録のときは何もしない（呼び出し側の通常保存のみ）。
+   書き戻し先の音量は avVols() で正規化済みの現在のカーブを使う */
+function avSyncSelectedPreset(){
+  var sel=S.settings.avPresetSel;
+  if(typeof sel!=="number"||sel<0||sel>=AV_PRESET_MAX)return;
+  var presets=avPresets();
+  if(!presets[sel])return;
+  presets[sel]={name:presets[sel].name,vols:avVols()};
+  S.settings.avPresets=presets;
+}
+/* 編集モードで選択中（ピンクチェック）のプリセット枠番号の配列。複数選択可で、
+   リセット／削除は選択中のすべてに対して行う。
+   適用中のプリセット（settings.avPresetSel）とは別の、編集専用の選択。
+   リストがどちらのモード（通常／編集）で描かれているかの記録も持つ:
+   renderAv はGPS更新などでも呼ばれるため、行の組み直しはモードが変わったときだけ行う */
+var avEditSels=[];
+var avPresetsBuiltEditing=null;
+/* 登録済みプリセットの数と、最初の登録済み枠の番号 */
+function avPresetCount(){
+  return avPresets().filter(function(p){return !!p;}).length;
+}
+function avFirstPresetIndex(){
+  var presets=avPresets();
+  for(var i=0;i<presets.length;i++)if(presets[i])return i;
+  return -1;
+}
+/* 選択中の枠番号のうち、登録済みプリセットを指しているものだけを返す */
+function avEditTargets(){
+  var presets=avPresets();
+  return avEditSels.filter(function(i){
+    return typeof i==="number"&&i>=0&&i<AV_PRESET_MAX&&!!presets[i];
+  });
+}
+/* 編集モードの選択状態を、行のピンクチェック／ピンク枠とパネルのボタン表示へ合わせる
+   （行の組み直しはしないので、名前入力中のテキストボックスは消えない） */
+function avRefreshEditSelUI(){
+  for(var pi=0;pi<AV_PRESET_MAX;pi++){
+    var pb=$("avPresetBtn"+pi);
+    if(pb){
+      var on=!!avPresetEditing&&avEditSels.indexOf(pi)>=0;
+      pb.classList.toggle("esel",on);
+      if(avPresetEditing)pb.setAttribute("aria-pressed",String(on));
+    }
+  }
+  avUpdatePresetEditUI();
+}
+/* 行タップで枠 i の選択／解除を切り替える（複数選択可） */
+function avToggleEditPreset(i){
+  var ix=avEditSels.indexOf(i);
+  if(ix>=0)avEditSels.splice(ix,1);
+  else avEditSels.push(i);
+  avRefreshEditSelUI();
+}
+/* 名前入力欄のタップでは解除しない: 未選択なら選択に加えるだけにする */
+function avEnsureEditPreset(i){
+  if(avEditSels.indexOf(i)<0)avEditSels.push(i);
+  avRefreshEditSelUI();
+}
+/* 「追加」: 現在のカーブを新しいプリセットとして、最初の空き枠に登録する。
+   合計5つ（＝追加は最大3つ）まで。追加は登録だけで、選択状態は変えない:
+   編集モードの選択（ピンクチェック）にも加えず、適用中のプリセットも切り替えない。
+   追加前に選択していたものだけが、そのまま選択されたままになる */
+function avAddPreset(){
+  if(!avPresetEditing)return; /* 追加は編集モードでのみ可能 */
+  var presets=avPresets();
+  if(avPresetCount()>=AV_PRESET_MAX){toast("プリセットは最大5つまでです");return;}
+  var idx=presets.indexOf(null);
+  if(idx<0)return;
+  presets[idx]={name:"プリセット"+(idx+1),vols:avVols()};
+  S.settings.avPresets=presets;
+  buildAvPresets(); renderAv();
+  saveSettings().then(function(ok){
+    toast(ok?("プリセット「"+presets[idx].name+"」を追加しました"):"保存できませんでした");
+  });
+}
+/* プリセット名の変更: 編集モードで各行に出るテキストボックスから確定した時点で保存する。
+   空欄にしたら元の名前に戻す */
+function avRenamePreset(i,inp){
+  var presets=avPresets();
+  if(typeof i!=="number"||i<0||i>=AV_PRESET_MAX||!presets[i])return;
+  var nm=(inp.value||"").trim();
+  if(!nm){inp.value=presets[i].name; return;}
+  if(nm===presets[i].name)return;
+  presets[i]={name:nm,vols:presets[i].vols};
+  S.settings.avPresets=presets;
+  saveSettings().then(function(ok){
+    toast(ok?("名前を「"+nm+"」に変更しました"):"保存できませんでした");
+  });
+}
+function buildAvPresets(){
+  var box=$("avPresets"); if(!box)return;
+  box.innerHTML="";
+  avPresetsBuiltEditing=!!avPresetEditing;
+  var presets=avPresets();
+  /* 編集モードでは選択を実在する枠だけに絞る。自動で選択済みにはしない
+     （編集開始時は未選択スタート） */
+  if(avPresetEditing){
+    avEditSels=avEditTargets();
+  }
+  presets.forEach(function(p,i){
+    if(!p)return; /* 空き枠の行は出さない（登録済みのプリセットだけを並べる） */
+    /* 行。編集モードでは名前の入力欄を含むため、button ではなく div で組む */
+    var b=document.createElement("div");
+    b.className="avPresetBtn"+(avPresetEditing&&avEditSels.indexOf(i)>=0?" esel":"");
+    b.id="avPresetBtn"+i;
+    b.setAttribute("role","button"); b.tabIndex=0;
+    if(avPresetEditing){
+      b.setAttribute("aria-pressed",String(avEditSels.indexOf(i)>=0));
+      /* 左端の丸いチェック: 選択中はピンクで塗られ、白いチェックが出る */
+      var ec=document.createElement("span");
+      ec.className="pEditCheck"; ec.setAttribute("aria-hidden","true");
+      ec.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
+      b.appendChild(ec);
+      /* 編集モード: 名前表示そのものをテキストボックスにして、その場で書き換えられるようにする */
+      var inp=document.createElement("input");
+      inp.type="text"; inp.className="pNameInput"; inp.maxLength=20; inp.autocomplete="off";
+      inp.value=p.name;
+      inp.setAttribute("aria-label","プリセット"+(i+1)+"の名前");
+      inp.addEventListener("change",function(){ avRenamePreset(i,inp); });
+      inp.addEventListener("keydown",function(e){ if(e.key==="Enter"){e.preventDefault(); inp.blur();} });
+      inp.addEventListener("click",function(e){ e.stopPropagation(); avEnsureEditPreset(i); });
+      b.appendChild(inp);
+    }else{
+      var nm=document.createElement("span"); nm.className="pName"; nm.textContent=p.name;
+      b.appendChild(nm);
+      var ck=document.createElement("span"); ck.className="pCheck"; ck.setAttribute("aria-hidden","true");
+      ck.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
+      b.appendChild(ck);
+    }
+    b.setAttribute("aria-label",avPresetEditing?("プリセット「"+p.name+"」の選択を切り替え"):("プリセット「"+p.name+"」を適用"));
+    function onRowActivate(){
+      if(avPresetEditing){
+        /* 編集モードでは適用せず、この行の選択／解除を切り替えるだけ（複数選択可） */
+        avToggleEditPreset(i);
+        return;
+      }
+      /* プリセットの中身はクリック時点に読み直す。ボタン生成時の p を捕捉したままだと、
+         選択中プリセットへの自動保存（avSyncSelectedPreset が S.settings.avPresets を
+         新しいオブジェクトへ差し替える）で p が古いカーブのまま取り残され、
+         別のプリセットを選んで戻ってきたときに編集が反映されなくなる */
+      var cur=avPresets()[i];
+      if(!cur)return;
+      S.settings.avVols=cur.vols.slice();
+      S.settings.avVols=avVols(); /* 長さ・範囲・単調非減少に正規化して取り込む */
+      S.settings.avPresetSel=i;
+      buildAvPoints(); renderAv();
+      /* 保存できたことを確認してから結果を出す（失敗を成功と伝えない） */
+      saveSettings().then(function(ok){
+        toast(ok?("プリセット「"+cur.name+"」を適用しました"):"保存できませんでした");
+      });
+    }
+    b.addEventListener("click",onRowActivate);
+    b.addEventListener("keydown",function(e){
+      if(e.target!==b)return;
+      if(e.key==="Enter"||e.key===" "){e.preventDefault(); onRowActivate();}
+    });
+    box.appendChild(b);
+  });
+  /* 編集モードのときだけ、リスト末尾に「追加」行を出す（合計5つ未満のとき）。
+     タップで現在のカーブが新しいプリセットとして追加される */
+  if(avPresetEditing&&avPresetCount()<AV_PRESET_MAX){
+    var add=document.createElement("div");
+    add.className="avPresetAddBtn";
+    add.setAttribute("role","button"); add.tabIndex=0;
+    add.setAttribute("aria-label","現在のカーブを新しいプリセットとして追加");
+    add.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="pName">追加</span>';
+    add.addEventListener("click",avAddPreset);
+    add.addEventListener("keydown",function(e){
+      if(e.key==="Enter"||e.key===" "){e.preventDefault(); avAddPreset();}
+    });
+    box.appendChild(add);
+  }
+}
+/* 編集モードで選択中のプリセットをすべて削除する。プリセットは最低1つ残すため、
+   選択分を消すと0件になる場合は削除できない（ボタン自体も出さない） */
+function avDeletePreset(){
+  if(!avPresetEditing)return; /* 削除は編集モードでのみ可能 */
+  var presets=avPresets();
+  var targets=avEditTargets();
+  if(!targets.length)return;
+  if(avPresetCount()-targets.length<1){toast("プリセットは最低1つ必要です");return;}
+  targets.forEach(function(i){
+    presets[i]=null;
+    if(S.settings.avPresetSel===i)S.settings.avPresetSel=-1;
+  });
+  S.settings.avPresets=presets;
+  avEditSels=[];
+  buildAvPresets(); renderAv();
+  saveSettings().then(function(ok){
+    toast(ok?(targets.length>1?(targets.length+"件のプリセットを削除しました"):"プリセットを削除しました"):"保存できませんでした");
+  });
+}
+/* プリセットの「編集」モード: 見出し右上の編集ボタンで開閉する。
+   開いている間は各行の名前がテキストボックスになり、リスト末尾に「追加」行が出て、
+   編集パネル（選択中プリセットのリセット／全リセット／削除）も出る。
+   ボタンは「完了」に変わる */
+var avPresetEditing=false;
+var avResetAllArmed=false, avResetAllTimer=null;
+function avDisarmResetAll(){
+  avResetAllArmed=false;
+  if(avResetAllTimer){clearTimeout(avResetAllTimer); avResetAllTimer=null;}
+  var b=$("avPresetResetAll");
+  if(b){b.textContent="すべてのプリセットをリセット"; b.classList.remove("armed");}
+}
+function avUpdatePresetEditUI(){
+  var btn=$("avPresetEditBtn");
+  if(btn){btn.textContent=avPresetEditing?"完了":"編集"; btn.setAttribute("aria-expanded",String(!!avPresetEditing));}
+  var panel=$("avPresetEditPanel");
+  if(panel)panel.classList.toggle("on",!!avPresetEditing);
+  /* 編集モードの切替に合わせて、行の名前表示（テキスト⇔テキストボックス）を組み直す。
+     renderAv はGPS更新などでも呼ばれるため、モードが変わったときだけ再構築する
+     （入力中のテキストボックスを再構築で消さないため） */
+  if(avPresetsBuiltEditing!==null&&avPresetsBuiltEditing!==!!avPresetEditing)buildAvPresets();
+  if(!avPresetEditing)return;
+  var targets=avEditTargets();
+  /* 「選択中のプリセットをリセット」は1件以上選択されている間だけ出す */
+  var rs=$("avPresetResetSel");
+  if(rs){
+    rs.style.display=targets.length?"block":"none";
+    rs.textContent=targets.length>1?("選択中のプリセット（"+targets.length+"件）をリセット"):"選択中のプリセットをリセット";
+  }
+  /* 削除は選択があり、消しても最低1つ残るときだけ出す */
+  var del=$("avPresetDel");
+  if(del){
+    del.style.display=(targets.length&&avPresetCount()-targets.length>=1)?"block":"none";
+    del.textContent=targets.length>1?("選択中のプリセット（"+targets.length+"件）を削除"):"選択中のプリセットを削除";
+  }
+  /* 「すべてのプリセットをリセット」は選択の有無にかかわらず常に出す */
+}
+function avTogglePresetEdit(){
+  avPresetEditing=!avPresetEditing;
+  if(avPresetEditing)avEditSels=[]; /* 編集開始時は未選択から始める */
+  if(!avPresetEditing)avDisarmResetAll();
+  avUpdatePresetEditUI();
+}
+/* プリセット配列の枠 i を既定値に戻す（保存・再描画はしない内部処理）。
+   初期プリセット（1・2枠目）は名前も含めてその枠の既定に戻し、それ以外の枠は
+   名前を残してカーブだけを既定（プリセット1）のカーブに戻す。適用中のプリセットなら、
+   現在のカーブもリセット後の値に合わせる */
+function avResetPresetData(presets,i){
+  var def=AV_DEFAULT_PRESETS[i];
+  var nm=def?def.name:presets[i].name;
+  var vols=(def?def.vols:AV_DEFAULT_PRESETS[0].vols).slice();
+  presets[i]={name:nm,vols:vols};
+  if(S.settings.avPresetSel===i){
+    S.settings.avVols=vols.slice();
+    S.settings.avVols=avVols();
+  }
+}
+/* 編集パネルの「選択中のプリセットをリセット」: 編集モードで選択中のプリセットすべてが対象 */
+function avResetSelectedPreset(){
+  if(!avPresetEditing)return; /* リセットは編集モードでのみ可能 */
+  var presets=avPresets();
+  var targets=avEditTargets();
+  if(!targets.length)return;
+  targets.forEach(function(i){ avResetPresetData(presets,i); });
+  S.settings.avPresets=presets;
+  avDisarmResetAll();
+  buildAvPresets(); buildAvPoints(); renderAv();
+  saveSettings().then(function(ok){
+    toast(ok?(targets.length>1?(targets.length+"件のプリセットを推奨値にリセットしました"):"プリセットを推奨値にリセットしました"):"保存できませんでした");
+  });
+}
+/* すべてのプリセットを初期状態（既定の2つ＋空き枠）に戻す。誤タップ防止に2回タップで確定する */
+function avResetAllPresets(){
+  if(!avPresetEditing)return; /* リセットは編集モードでのみ可能 */
+  var b=$("avPresetResetAll");
+  if(!avResetAllArmed){
+    avResetAllArmed=true;
+    if(b){b.textContent="もう一度押すとすべてのプリセットをリセットします"; b.classList.add("armed");}
+    avResetAllTimer=setTimeout(avDisarmResetAll,3500);
+    return;
+  }
+  avDisarmResetAll();
+  S.settings.avPresets=avDefaultPresets();
+  S.settings.avPresetSel=0;
+  avEditSels=[];
+  S.settings.avVols=AV_DEFAULT_PRESETS[0].vols.slice();
+  S.settings.avVols=avVols();
+  buildAvPresets(); buildAvPoints(); renderAv();
+  saveSettings().then(function(ok){
+    toast(ok?"すべてのプリセットを初期状態（2つ）にリセットしました":"保存できませんでした");
+  });
+}
+/* Fritsch–Carlson の接線: 補間カーブがポイントの音量を追い越さない（単調性を保つ） */
+function avTangents(xs,ys){
+  var n=xs.length, d=[], m=[], i;
+  for(i=0;i<n-1;i++)d.push((ys[i+1]-ys[i])/(xs[i+1]-xs[i]));
+  m[0]=d[0]; m[n-1]=d[n-2];
+  for(i=1;i<n-1;i++)m[i]=(d[i-1]+d[i])/2;
+  for(i=0;i<n-1;i++){
+    if(d[i]===0){m[i]=0;m[i+1]=0;}
+    else{
+      var a=m[i]/d[i], b=m[i+1]/d[i], s=a*a+b*b;
+      if(s>9){var t=3/Math.sqrt(s); m[i]=t*a*d[i]; m[i+1]=t*b*d[i];}
+    }
+  }
+  return m;
+}
+/* 任意の速度における音量（連続値）。ポイントの外側は端の音量で一定 */
+function avVolAt(kmh){
+  var xs=AV_KNOTS, ys=avVols(), n=xs.length;
+  if(kmh<=xs[0])return ys[0];
+  if(kmh>=xs[n-1])return ys[n-1];
+  var m=avTangents(xs,ys), i=0;
+  while(i<n-2&&kmh>xs[i+1])i++;
+  var h=xs[i+1]-xs[i], t=(kmh-xs[i])/h, t2=t*t, t3=t2*t;
+  var v=(2*t3-3*t2+1)*ys[i]+(t3-2*t2+t)*h*m[i]+(-2*t3+3*t2)*ys[i+1]+(t3-t2)*h*m[i+1];
+  return Math.max(0,Math.min(100,v));
+}
+function avNearestKnot(kmh){
+  var bi=0, bd=Infinity;
+  AV_KNOTS.forEach(function(k,i){var d=Math.abs(k-kmh); if(d<bd){bd=d;bi=i;}});
+  return bi;
+}
+function avTargetVol(){
+  if(!S.settings.avEnabled||avSpeedKmh==null)return null;
+  return avVolAt(avSpeedKmh);
+}
+/* 速度ポイントごとの音量スライダーを現在の avVols から組み直す */
+function buildAvPoints(){
+  var box=$("avBands"); if(!box)return;
+  avSpreadEnd(); /* スライダーを組み直したら指数連動の基準も捨てる */
+  box.innerHTML="";
+  var vols=avVols();
+  AV_KNOTS.forEach(function(k,i){
+    var row=document.createElement("div"); row.className="avBandRow"; row.id="avBandRow"+i;
+    var lab=document.createElement("span"); lab.className="avBandLabel"; lab.textContent=k+" km/h";
+    var inp=document.createElement("input");
+    inp.type="range"; inp.min="0"; inp.max="100"; inp.step="1"; inp.value=vols[i];
+    inp.setAttribute("aria-label",k+" km/h の音量");
+    inp.addEventListener("pointerdown",function(){ avSpreadEnd(); });
+    inp.addEventListener("input",function(){
+      /* 変えたポイントの変化量を、前後へ指数関数的に連動させる（離れるほど小さい） */
+      S.settings.avVols=avSpreadExp(avVols(),i,parseInt(inp.value,10)||0);
+      S.settings.avSmooth=true;
+      avSyncSelectedPreset(); /* プリセット選択中なら、変更をそのプリセットへ即反映（自動保存） */
+      saveSettings(); renderAv();
+    });
+    inp.addEventListener("change",function(){ avSpreadEnd(); });
+    var val=document.createElement("span"); val.className="avBandVal"; val.id="avBandVal"+i;
+    row.appendChild(lab); row.appendChild(inp); row.appendChild(val);
+    box.appendChild(row);
+  });
+}
+function avChartSVG(){
+  var W=300,H=118,padL=6,padR=6,padT=10,padB=18;
+  var maxS=140;
+  var cw=W-padL-padR, ch=H-padT-padB;
+  function X(s){return padL+cw*s/maxS;}
+  function Y(v){return padT+ch-(v/100)*ch;}
+  /* 補間カーブを2 km/h刻みでサンプリングし、滑らかな線として描く */
+  var pts=[], sv;
+  for(sv=0;sv<=maxS;sv+=2)pts.push([sv,avVolAt(sv)]);
+  var line=pts.map(function(p,j){return (j?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1);}).join(" ");
+  var area=line+" L"+X(maxS).toFixed(1)+" "+Y(0).toFixed(1)+" L"+X(0).toFixed(1)+" "+Y(0).toFixed(1)+" Z";
+  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="速度と音量のカーブ">';
+  [0,50,100].forEach(function(g){
+    s+='<line class="avGrid" x1="'+padL+'" y1="'+Y(g).toFixed(1)+'" x2="'+(W-padR)+'" y2="'+Y(g).toFixed(1)+'"/>';
+  });
+  s+='<path class="avArea" d="'+area+'"/><path class="avCurve" d="'+line+'"/>';
+  AV_KNOTS.forEach(function(k){
+    s+='<circle class="avKnot" cx="'+X(k).toFixed(1)+'" cy="'+Y(avVolAt(k)).toFixed(1)+'" r="2.6"/>';
+  });
+  if(avSpeedKmh!=null){
+    var sx=X(Math.min(maxS,avSpeedKmh));
+    s+='<line class="avNow" x1="'+sx.toFixed(1)+'" y1="'+padT+'" x2="'+sx.toFixed(1)+'" y2="'+(padT+ch)+'"/>';
+    var tv=avTargetVol();
+    if(tv!=null)s+='<circle class="avNowDot" cx="'+sx.toFixed(1)+'" cy="'+Y(tv).toFixed(1)+'" r="3.5"/>';
+  }
+  [0,20,40,60,80,100,120].forEach(function(g){
+    s+='<text class="avLab" x="'+X(g).toFixed(1)+'" y="'+(H-4)+'">'+g+"</text>";
+  });
+  s+='<text class="avLab" style="text-anchor:end" x="'+X(maxS).toFixed(1)+'" y="'+(H-4)+'">'+maxS+" km/h</text>";
+  s+="</svg>";
+  return s;
+}
+function renderAv(){
+  var tgl=$("tglAvEnabled");
+  if(tgl){tgl.classList.toggle("on",!!S.settings.avEnabled);tgl.setAttribute("aria-pressed",String(!!S.settings.avEnabled));}
+  var linkTgl=$("tglAvLink");
+  if(linkTgl){var linkOn=S.settings.avLink!==false;linkTgl.classList.toggle("on",linkOn);linkTgl.setAttribute("aria-pressed",String(linkOn));}
+  var sp=$("avSpeed");
+  if(sp)sp.textContent=avSpeedKmh==null?"—":String(Math.round(avSpeedKmh));
+  var st=$("avGpsState"); if(st)st.textContent=avGpsMsg;
+  var tv=avTargetVol();
+  var tvEl=$("avTargetVol"); if(tvEl)tvEl.textContent=tv==null?"—":Math.round(tv)+" %";
+  /* ボリュームバー（スライダー）: 現在の目標音量に追従して自動で動く。調整中（ドラッグ中）は
+     指の位置を補間値で上書きしない。速度が取れていない／オフのときは操作できない */
+  var vsl=$("avVolSlider");
+  if(vsl){
+    vsl.disabled=(tv==null);
+    if(!avVolAdjusting)vsl.value=tv==null?0:Math.round(tv);
+  }
+  var vols=avVols();
+  AV_KNOTS.forEach(function(k,i){
+    var row=$("avBandRow"+i);
+    if(row){
+      var inp=row.querySelector("input");
+      if(inp&&document.activeElement!==inp)inp.value=vols[i];
+      row.classList.toggle("cur",!!S.settings.avEnabled&&avSpeedKmh!=null&&avNearestKnot(avSpeedKmh)===i);
+    }
+    var val=$("avBandVal"+i); if(val)val.textContent=vols[i]+" %";
+  });
+  var chart=$("avChart"); if(chart)chart.innerHTML=avChartSVG();
+  /* プリセットボタンの選択状態を現在の選択に合わせる */
+  var presets=avPresets(), sel=S.settings.avPresetSel;
+  for(var pi=0;pi<AV_PRESET_MAX;pi++){
+    var pb=$("avPresetBtn"+pi);
+    if(pb)pb.classList.toggle("sel",pi===sel&&!!presets[pi]);
+  }
+  /* 編集パネル（全リセット・削除）の表示は編集モードと選択状態に合わせる。
+     通常時（編集モード外）はパネル自体が出ない */
+  avUpdatePresetEditUI();
+}
+function avOnPos(pos){
+  var c=pos.coords, kmh=null;
+  if(c.speed!=null&&!isNaN(c.speed)&&c.speed>=0)kmh=c.speed*3.6;
+  else if(avLastPos){
+    var dt=(pos.timestamp-avLastPos.t)/1000;
+    if(dt>0.5){
+      var v=haversine(avLastPos,{lat:c.latitude,lng:c.longitude})/dt*3.6;
+      if(v<=200)kmh=v;
+    }
+  }
+  avLastPos={lat:c.latitude,lng:c.longitude,t:pos.timestamp||Date.now()};
+  if(kmh!=null){
+    avSpeedKmh=avSpeedKmh==null?kmh:avSpeedKmh*0.6+kmh*0.4;
+    if(avSpeedKmh<0.6)avSpeedKmh=0;
+    avGpsMsg="GPS取得中";
+  }
+  renderAv();
+}
+function avOnErr(){
+  avGpsMsg="位置情報を取得できません（許可が必要です）";
+  renderAv();
+}
+function avOnTabShow(){
+  buildAvPresets(); buildAvPoints(); renderAv();
+  if(avWatchId!=null)return;
+  if(!("geolocation" in navigator)){avGpsMsg="位置情報が利用できません";renderAv();return;}
+  avGpsMsg="GPS取得中…"; renderAv();
+  avWatchId=navigator.geolocation.watchPosition(avOnPos,avOnErr,{enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+}
+function avOnTabHide(){
+  if(avWatchId!=null){try{navigator.geolocation.clearWatch(avWatchId);}catch(e){} avWatchId=null;}
+  avLastPos=null; avSpeedKmh=null;
+}
+
+/* ================= 初期設定スライド =================
+   初回起動時（settings.onboarded が未完了）に表示し、サイドバーの「初期設定」からも開き直せる。
+   4枚: 1.位置情報の許可 2.Bluetooth機器の登録 3.自動制御のON/OFF 4.完了。
+   音量カーブの段階設定はここには出さない（オートボリュームタブ側）。
+   表示中は window.__obOpen を立て、背面のドロワー開閉スワイプ判定を止める */
+var obIndex=0, obLocOk=false;
+function openOnboarding(){
+  obIndex=0;
+  window.__obOpen=true;
+  var el=$("onboard"); if(el)el.classList.add("on");
+  syncOb();
+  /* 既に許可済みなら、開き直したときもスライド1を「許可されました」で出す */
+  try{
+    if(navigator.permissions&&navigator.permissions.query){
+      navigator.permissions.query({name:"geolocation"}).then(function(r){
+        if(r.state==="granted"&&!obLocOk){obLocOk=true; syncObLoc(); syncObSummary();}
+      }).catch(function(){});
+    }
+  }catch(e){}
+}
+function closeOnboarding(finished){
+  window.__obOpen=false;
+  var el=$("onboard"); if(el)el.classList.remove("on");
+  if(finished&&!S.settings.onboarded){
+    S.settings.onboarded=true;
+    saveSettings();
+  }
+}
+function obGo(i){
+  obIndex=Math.max(0,Math.min(3,i));
+  syncOb();
+}
+function syncOb(){
+  var track=$("obTrack");
+  if(track)track.style.transform="translateX("+(-obIndex*100)+"%)";
+  var lab=$("obStepLabel"); if(lab)lab.textContent=(obIndex+1)+" / 4";
+  var fill=$("obProgFill"); if(fill)fill.style.width=((obIndex+1)/4*100)+"%";
+  /* 戻る（1枚目）とスキップ（最終枚）は隠さず、無効化＋減光で「今は押せない」状態として残す */
+  var back=$("obBack"); if(back){back.disabled=obIndex===0; back.style.opacity=obIndex===0?".35":"";}
+  var skip=$("obSkip"); if(skip){skip.disabled=obIndex===3; skip.style.opacity=obIndex===3?".35":"";}
+  var next=$("obNext"); if(next)next.textContent=obIndex===3?"はじめる":"次へ";
+  var dots=$("obDots");
+  if(dots){var db=dots.children; for(var i=0;i<db.length;i++)db[i].classList.toggle("sel",i===obIndex);}
+  syncObLoc(); syncObBt(); syncObAv(); syncObSummary();
+}
+function syncObLoc(){
+  var st=$("obLocState"); if(!st)return;
+  if(obLocOk){st.textContent="許可されました"; st.classList.add("ok");}
+  else if(st.getAttribute("data-tried")){st.classList.remove("ok");}
+  else{st.textContent="まだ許可されていません"; st.classList.remove("ok");}
+}
+function syncObBt(){
+  var st=$("obBtState"), btn=$("obBtnBt"), del=$("obBtnBtDel");
+  var dev=S.settings.btDevice;
+  if(dev&&dev.name){
+    if(st){st.textContent="登録済み："+dev.name; st.classList.add("ok");}
+    if(btn){btn.textContent="登録済みの機器"; btn.disabled=true; btn.style.opacity=".55";}
+    if(del)del.style.display="";
+  }else{
+    if(st){st.textContent="未登録"; st.classList.remove("ok");}
+    if(btn){btn.textContent="接続中の機器を登録"; btn.disabled=false; btn.style.opacity="";}
+    if(del)del.style.display="none";
+  }
+}
+function syncObAv(){
+  var t=$("tglObAv"); if(!t)return;
+  var on=!!S.settings.avEnabled;
+  t.classList.toggle("on",on);
+  t.setAttribute("aria-pressed",String(on));
+}
+function syncObSummary(){
+  var box=$("obSummary"); if(!box)return;
+  var dev=S.settings.btDevice;
+  var rows=[
+    ["位置情報",obLocOk?"許可済み":"未設定"],
+    ["Bluetooth機器",(dev&&dev.name)?dev.name:"未登録"],
+    ["オートボリューム",S.settings.avEnabled?"オン":"オフ"]
+  ];
+  box.innerHTML=rows.map(function(r){
+    return '<div class="obSumRow"><span>'+esc(r[0])+"</span><b>"+esc(r[1])+"</b></div>";
+  }).join("");
+}
+function wireOnboarding(){
+  var next=$("obNext"), back=$("obBack"), skip=$("obSkip");
+  if(next)next.addEventListener("click",function(){
+    if(obIndex>=3){closeOnboarding(true); toast("初期設定が完了しました");}
+    else obGo(obIndex+1);
+  });
+  if(back)back.addEventListener("click",function(){obGo(obIndex-1);});
+  if(skip)skip.addEventListener("click",function(){
+    closeOnboarding(true);
+    toast("あとから設定できます");
+  });
+  var dots=$("obDots");
+  if(dots){var db=dots.children; for(var i=0;i<db.length;i++)(function(idx){
+    db[idx].addEventListener("click",function(){obGo(idx);});
+  })(i);}
+  var track=$("obTrack"), tx0=null;
+  if(track){
+    track.addEventListener("touchstart",function(e){tx0=e.touches[0].clientX;},{passive:true});
+    track.addEventListener("touchend",function(e){
+      if(tx0==null)return;
+      var dx=e.changedTouches[0].clientX-tx0; tx0=null;
+      if(Math.abs(dx)<42)return;
+      if(dx<0)obGo(obIndex+1); else obGo(obIndex-1);
+    },{passive:true});
+  }
+  var locBtn=$("obBtnLoc");
+  if(locBtn)locBtn.addEventListener("click",function(){
+    var st=$("obLocState");
+    if(!("geolocation" in navigator)){
+      if(st){st.setAttribute("data-tried","1"); st.textContent="この環境では位置情報を利用できません"; st.classList.remove("ok");}
+      return;
+    }
+    if(st){st.textContent="確認しています…"; st.classList.remove("ok");}
+    navigator.geolocation.getCurrentPosition(function(){
+      obLocOk=true;
+      if(st){st.removeAttribute("data-tried"); st.textContent="許可されました"; st.classList.add("ok");}
+      syncObSummary();
+    },function(){
+      if(st){st.setAttribute("data-tried","1"); st.textContent="許可されませんでした（端末の設定から変更できます）"; st.classList.remove("ok");}
+    },{timeout:10000});
+  });
+  var btBtn=$("obBtnBt");
+  if(btBtn)btBtn.addEventListener("click",function(){
+    var st=$("obBtState");
+    if(!(navigator.bluetooth&&navigator.bluetooth.requestDevice)){
+      if(st){st.textContent="この環境ではBluetooth登録を利用できません"; st.classList.remove("ok");}
+      return;
+    }
+    navigator.bluetooth.requestDevice({acceptAllDevices:true}).then(function(dev){
+      S.settings.btDevice={name:dev.name||"名称不明の機器",id:dev.id||""};
+      saveSettings(); syncObBt(); syncObSummary();
+      toast("機器を登録しました");
+    }).catch(function(){
+      if(st&&!S.settings.btDevice){st.textContent="登録がキャンセルされました"; st.classList.remove("ok");}
+    });
+  });
+  var btDel=$("obBtnBtDel");
+  if(btDel)btDel.addEventListener("click",function(){
+    S.settings.btDevice=null;
+    saveSettings(); syncObBt(); syncObSummary();
+    toast("登録を削除しました");
+  });
+  var avT=$("tglObAv");
+  if(avT)avT.addEventListener("click",function(){
+    S.settings.avEnabled=!S.settings.avEnabled;
+    saveSettings(); renderAv(); syncObAv(); syncObSummary();
+  });
+  var nav=$("btnOpenOnboard");
+  if(nav)nav.addEventListener("click",function(){closeDrawer(); openOnboarding();});
+}
+
 /* ================= 設定セクションの折りたたみ =================
    各 .dsec の見出しをタップで開閉できるアコーディオンに変換する。
    初期状態は「車両」だけ開き、他は閉じる（開閉はセッション内のみ保持）。 */
@@ -1631,6 +2423,7 @@ function initCollapsibleSettings(){
 /* ================= wiring ================= */
 function wire(){
   initTabBar();
+  wireOnboarding();
   document.querySelectorAll(".dNavBtn[data-spage]").forEach(function(b){
     b.addEventListener("click",function(){openSettingsPage(b.getAttribute("data-spage"));});
   });
@@ -1649,14 +2442,51 @@ function wire(){
   $("cfSave").addEventListener("click",function(){$("confirmWrap").classList.remove("on");saveMaint();});
   $("cfDiscard").addEventListener("click",function(){$("confirmWrap").classList.remove("on");closeSheet();});
   $("cfCancel").addEventListener("click",function(){$("confirmWrap").classList.remove("on");});
-  $("fabAdd").addEventListener("click",function(){openPurchaseSheet(null);});
-  $("btnPurchaseSave").addEventListener("click",savePurchase);
-  $("btnPurchaseDelete").addEventListener("click",function(){
-    if(!S.editingPurchase)return;
-    delRec("purchases",S.editingPurchase);
-    S.purchases=S.purchases.filter(function(r){return r.id!==S.editingPurchase;});
-    closeSheet(); renderMaintList(); renderHome(); toast("削除しました");
+  var avTgl=$("tglAvEnabled");
+  if(avTgl)avTgl.addEventListener("click",function(){
+    S.settings.avEnabled=!S.settings.avEnabled;
+    saveSettings(); renderAv();
+    toast(S.settings.avEnabled?"オートボリュームをオンにしました":"オートボリュームをオフにしました");
   });
+  /* 前後のポイントへの指数連動のオン・オフ。オフにすると、ポイントや走行中の
+     ボリュームを動かしても変えたポイントだけが変わり、前後は動かない */
+  var avLinkTgl=$("tglAvLink");
+  if(avLinkTgl)avLinkTgl.addEventListener("click",function(){
+    S.settings.avLink=!(S.settings.avLink!==false);
+    avSpreadEnd(); /* 連動の基準（ドラッグ中のアンカー）は切り替えで捨てる */
+    saveSettings(); renderAv();
+    toast(S.settings.avLink?"前後のポイントへの連動をオンにしました":"前後のポイントへの連動をオフにしました");
+  });
+  /* プリセット見出し右上の「編集」ボタン: 編集モードの入り口。
+     追加・名前変更・リセット・削除はこのモードに入ってからだけできる
+     （追加はリスト末尾の「追加」行、名前変更は各行のテキストボックス、
+     リセット・削除は編集パネルから選択中のプリセットに対して行う） */
+  var avEditBtn=$("avPresetEditBtn");
+  if(avEditBtn)avEditBtn.addEventListener("click",avTogglePresetEdit);
+  var avResetSelBtn=$("avPresetResetSel");
+  if(avResetSelBtn)avResetSelBtn.addEventListener("click",avResetSelectedPreset);
+  var avResetAllBtn=$("avPresetResetAll");
+  if(avResetAllBtn)avResetAllBtn.addEventListener("click",avResetAllPresets);
+  var avDel=$("avPresetDel");
+  if(avDel)avDel.addEventListener("click",avDeletePreset);
+  /* ボリュームスライダーを動かしたら、現在の速度に最も近い速度ポイントの音量設定
+     自体をその値に書き換え、前後のポイントも指数関数的に連動させる
+     （隣は変化量の 1/2、その隣は 1/4、…と離れるほど小さい。カーブ全体がその場で変わる）。
+     ポイント側のスライダーと同じく、プリセット選択中なら変更はそのプリセットへ即反映される */
+  var avVolSl=$("avVolSlider");
+  if(avVolSl){
+    avVolSl.addEventListener("pointerdown",function(){ avSpreadEnd(); });
+    avVolSl.addEventListener("input",function(){
+      if(avSpeedKmh==null)return;
+      avVolAdjusting=true;
+      var ki=avNearestKnot(avSpeedKmh);
+      S.settings.avVols=avSpreadExp(avVols(),ki,parseInt(avVolSl.value,10)||0);
+      S.settings.avSmooth=true;
+      avSyncSelectedPreset(); /* プリセット選択中なら、変更をそのプリセットへ即反映（自動保存） */
+      saveSettings(); renderAv();
+    });
+    avVolSl.addEventListener("change",function(){avVolAdjusting=false; avSpreadEnd(); renderAv();});
+  }
   var dseg=$("distSeg");
   if(dseg)dseg.querySelectorAll("button").forEach(function(b){
     b.addEventListener("click",function(){S.distPeriod=b.getAttribute("data-p");renderDistChart();});
@@ -1750,7 +2580,6 @@ function wire(){
     $("setOdo").value=S.settings.odometer; $("setDebugKm").value="";
     renderHome(); toast(v+" km を走行距離に加算しました");
   });
-  $("btnBgUpload").addEventListener("click",function(){$("fileBg").click();});
   $("btnHeroUpload").addEventListener("click",function(){$("fileHero").click();});
   /* ホームのプレースホルダ（車画像 未設定時）をタップしてもアップロードを選べるようにする */
   var heroPhBtn=$("heroPlaceholder");
@@ -1780,11 +2609,6 @@ function wire(){
       navigator.clipboard.writeText(text).then(done,fallback);
     }else fallback();
   });
-  $("fileBg").addEventListener("change",function(){
-    var f=this.files[0]; if(!f)return;
-    readImageFile(f,function(url){S.customBg=url;kvSet("customBg",url);S.settings.bg="customBg";saveSettings();buildThumbGrid("bgGrid","bg");applyTheme();toast("背景を設定しました");});
-    this.value="";
-  });
   $("fileHero").addEventListener("change",function(){
     var f=this.files[0]; if(!f)return;
     readImageFile(f,function(url){S.customHero=url;kvSet("customHero",url);S.settings.hero="customHero";saveSettings();applyTheme();toast("ヒーロー画像を設定しました");});
@@ -1792,9 +2616,9 @@ function wire(){
   });
   $("btnWipe").addEventListener("click",function(){
     if(this.getAttribute("data-arm")){ 
-      clearStore("maint");clearStore("drives");clearStore("purchases");kvSet("settings",null);kvSet("customBg",null);kvSet("customHero",null);
-      S.maint=[];S.drives=[];S.purchases=[];S.customBg=null;S.customHero=null;
-      S.settings={carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"car",hero:"car",theme:"dark",mapTheme:"dark",snapUrl:"",intervals:{},indicatorBase:{},shakenDate:""};
+      clearStore("maint");clearStore("drives");clearStore("purchases");kvSet("settings",null);kvSet("customBg",null);kvSet("customBgLight",null);kvSet("customBgDark",null);kvSet("customHero",null);
+      S.maint=[];S.drives=[];S.purchases=[];S.customBg=null;S.customBgLight=null;S.customBgDark=null;S.customHero=null;
+      S.settings={carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"plain",bgLight:"plain",bgDark:"plain",hero:"car",theme:"dark",mapTheme:"dark",snapUrl:"",avEnabled:true,avLink:true,avVols:[15,22,30,37,45,52,60,72,84,92],avSmooth:true,avPresets:avDefaultPresets(),avPresetSel:0,avPresetsSeeded:true,avPresetsSeedV2:true,avPresetsSeedV3:true,onboarded:false,btDevice:null,intervals:{},indicatorBase:{},shakenDate:""};
       buildSettingsUI();applyTheme();renderHome();renderMaintList();renderDriveList();drawFallbackMap();
       this.removeAttribute("data-arm");this.textContent="すべてのデータを削除";toast("削除しました");
     }else{this.setAttribute("data-arm","1");this.textContent="もう一度押すと削除します";
@@ -1819,7 +2643,10 @@ function wire(){
    帯がレイアウトビューポートの外にあり原理的に効かなかったため撤去した */
 function init(){
   wire();
-  Promise.all([kvGet("settings"),kvGet("customBg"),kvGet("customHero"),allRecs("maint"),allRecs("drives"),allRecs("purchases")]).then(function(r){
+  /* ブラウザ側のストレージ削除（容量逼迫時の自動消去）の対象外にしてもらう申請。
+     対応環境でのみ効き、失敗しても通常動作に影響しない */
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){});}catch(e){}
+  Promise.all([kvGet("settings"),kvGet("customBg"),kvGet("customHero"),allRecs("maint"),allRecs("drives"),allRecs("purchases"),kvGet("customBgLight"),kvGet("customBgDark")]).then(function(r){
     if(r[0])S.settings=Object.assign(S.settings,r[0]);
     delete S.settings.apiKey; /* 旧Google APIキーは使わない */
     if(!S.settings.intervals||typeof S.settings.intervals!=="object")S.settings.intervals={};
@@ -1828,11 +2655,125 @@ function init(){
     if(S.settings.theme!=="light"&&S.settings.theme!=="dark")S.settings.theme="dark";
     S.settings.gpsAdd=true; /* GPS加算は常時オン固定。旧設定でオフになっていても常に加算する */
     if(typeof S.settings.autoRec!=="boolean")S.settings.autoRec=false; /* 自動記録開始は既定オフ。未保存ならオフとして扱う */
+    if(typeof S.settings.avEnabled!=="boolean")S.settings.avEnabled=true; /* オートボリュームの自動制御は既定オン */
+    if(typeof S.settings.avLink!=="boolean")S.settings.avLink=true; /* 前後のポイントへの指数連動は既定オン */
+    if(typeof S.settings.onboarded!=="boolean")S.settings.onboarded=false; /* 初期設定スライド: 未完了なら初回起動として表示する */
+    if(!("btDevice" in S.settings))S.settings.btDevice=null;
+    /* オートボリューム: 旧形式（帯＋境界）で保存された設定は、固定ポイント形式へ変換する。
+       各ポイント速度における旧・帯モデルの音量を、そのポイントの音量として引き継ぐ */
+    if(S.settings.avSmooth!==true){
+      var oldEdges=(r[0]&&Array.isArray(r[0].avEdges)&&r[0].avEdges.length)?r[0].avEdges.slice():null;
+      var oldVols=Array.isArray(S.settings.avVols)?S.settings.avVols:[];
+      if(!oldEdges){
+        /* 境界の保存がない最古の形式: 5帯は境界 [30,50,70,90]、それ以外は20刻みとして受ける */
+        oldEdges=[];
+        for(var lbi=1;lbi<oldVols.length;lbi++)oldEdges.push(oldVols.length===5?lbi*20+10:lbi*20);
+      }
+      S.settings.avVols=AV_KNOTS.map(function(k,ki){
+        var bi=0;
+        oldEdges.forEach(function(e){if(k>=e)bi++;});
+        var x=parseInt(oldVols[bi],10);
+        return isNaN(x)?AV_DEFAULT_VOLS[ki]:Math.max(0,Math.min(100,x));
+      });
+      S.settings.avSmooth=true;
+      delete S.settings.avEdges;
+    }
+    /* 音量の配列をポイント数に揃え直す（形式が壊れていた場合の保険） */
+    S.settings.avVols=avVols();
+    /* プリセット: 最大5枠に揃え直し、各枠の音量もポイント数・範囲・単調非減少に合わせて正規化する */
+    S.settings.avPresets=avPresets().map(function(p){
+      if(!p)return null;
+      return {name:p.name,vols:avEnforceMono(AV_KNOTS.map(function(_,ki){
+        var x=parseInt(p.vols[ki],10);
+        return isNaN(x)?AV_DEFAULT_VOLS[ki]:Math.max(0,Math.min(100,x));
+      }),-1)};
+    });
+    if(typeof S.settings.avPresetSel!=="number"||S.settings.avPresetSel<-1||S.settings.avPresetSel>=AV_PRESET_MAX)S.settings.avPresetSel=-1;
+    if(S.settings.avPresetSel>=0&&!S.settings.avPresets[S.settings.avPresetSel])S.settings.avPresetSel=-1;
+    /* 既定プリセットのシード: 未実施の保存データでは、空き枠のうち先頭2枠だけを
+       既定の2プリセットで埋める（登録済みの枠はそのまま。残りの枠は空きのまま）。
+       一度きりの処理で、フラグを立てて保存するので、その後にユーザーが削除した
+       枠が勝手に復活することはない */
+    if(!S.settings.avPresetsSeeded){
+      S.settings.avPresets=S.settings.avPresets.map(function(p,i){
+        if(p)return p;
+        var def=AV_DEFAULT_PRESETS[i];
+        return def?{name:def.name,vols:def.vols.slice()}:null;
+      });
+      S.settings.avPresetsSeeded=true;
+      S.settings.avPresetsSeedV2=true;
+      saveSettings();
+    }else if(!S.settings.avPresetsSeedV2){
+      /* 旧シード（3枠）からの移行: 3枠目が未編集の旧既定「大きめ」のままなら外し、
+         初期登録を2つに揃える。ユーザーが手を入れた3枠目はそのまま残す */
+      var old3=S.settings.avPresets[2];
+      var oldDefVols=[22,30,38,45,52,59,66,76,86,95];
+      if(old3&&old3.name==="大きめ"&&Array.isArray(old3.vols)&&old3.vols.length===oldDefVols.length&&old3.vols.every(function(v,vi){return v===oldDefVols[vi];})){
+        S.settings.avPresets[2]=null;
+        if(S.settings.avPresetSel===2)S.settings.avPresetSel=-1;
+      }
+      S.settings.avPresetsSeedV2=true;
+      saveSettings();
+    }
+    /* 既定プリセットの改名・統一への移行: 旧既定のまま未編集の枠だけを、
+       新しい既定（プリセット1／プリセット2、内容は同一）に置き換える。
+       ユーザーが名前やカーブを変えた枠はそのまま残す。一度きりの処理 */
+    if(!S.settings.avPresetsSeedV3){
+      var oldDefs=[
+        {name:"推奨",vols:[15,22,30,37,45,52,60,72,84,92]},
+        {name:"控えめ",vols:[10,16,22,28,34,40,46,56,66,74]}
+      ];
+      var replaced=[false,false];
+      S.settings.avPresets=S.settings.avPresets.map(function(p,i){
+        var od=oldDefs[i];
+        if(!p||!od)return p;
+        var untouched=p.name===od.name&&Array.isArray(p.vols)&&p.vols.length===od.vols.length&&p.vols.every(function(v,vi){return v===od.vols[vi];});
+        if(!untouched)return p;
+        replaced[i]=true;
+        return {name:AV_DEFAULT_PRESETS[i].name,vols:AV_DEFAULT_PRESETS[i].vols.slice()};
+      });
+      /* 適用中のプリセットが移行で置き換わり、カーブが変わった場合（2枠目）は、
+         現在のカーブも新しい既定に合わせる */
+      var selI=S.settings.avPresetSel;
+      if((selI===0||selI===1)&&replaced[selI]){
+        S.settings.avVols=S.settings.avPresets[selI].vols.slice();
+        S.settings.avVols=avVols();
+      }
+      S.settings.avPresetsSeedV3=true;
+      saveSettings();
+    }
+    /* プリセットは最低1つ必須: 旧バージョンで全て削除された保存データでも、
+       既定の2つに戻して必ず1つ以上ある状態にする */
+    if(!S.settings.avPresets.some(function(p){return !!p;})){
+      S.settings.avPresets=avDefaultPresets();
+      S.settings.avPresetSel=0;
+      saveSettings();
+    }
     if(r[0]&&r[0].odoSet===undefined&&S.settings.odometer>0)S.settings.odoSet=true;
+    /* 背景のライト／ダーク分離への移行: 旧・共通設定（bg / customBg）しか無い場合は
+       その値を両テーマの初期値として引き継ぎ、既存ユーザーの見た目を変えない。
+       既に bgLight / bgDark が保存済みならそちらを優先する */
+    var hadSplitBg=(r[0]&&(typeof r[0].bgLight==="string"||typeof r[0].bgDark==="string"));
+    if(!hadSplitBg){
+      var legacyBg=S.settings.bg||"plain";
+      S.settings.bgLight=legacyBg;
+      S.settings.bgDark=legacyBg;
+    }else{
+      if(typeof S.settings.bgLight!=="string"||!S.settings.bgLight)S.settings.bgLight=S.settings.bg||"plain";
+      if(typeof S.settings.bgDark!=="string"||!S.settings.bgDark)S.settings.bgDark=S.settings.bg||"plain";
+    }
     S.customBg=r[1]||null; S.customHero=r[2]||null;
+    S.customBgLight=r[6]||null; S.customBgDark=r[7]||null;
+    if(!hadSplitBg&&S.customBg){
+      if(!S.customBgLight)S.customBgLight=S.customBg;
+      if(!S.customBgDark)S.customBgDark=S.customBg;
+    }
+    /* 現在テーマの値を旧キーにも合わせておく（applyTheme でも同期する） */
+    S.settings.bg=bgValueForTheme(S.settings.theme);
     S.maint=r[3]||[]; S.drives=r[4]||[]; S.purchases=r[5]||[];
     S.maint.forEach(function(rec){ if(rec.type==="タイヤローテーション"){rec.type="タイヤ"; putRec("maint",rec);} });
     buildSettingsUI(); applyTheme();
+    buildAvPresets(); buildAvPoints(); renderAv();
     renderHome(); renderMaintList(); renderDriveList(); updateRecUI();
     resizeFallback(); drawFallbackMap();
     var pending=S.drives.filter(function(d){return d.status==="recording";})[0];
@@ -1841,6 +2782,8 @@ function init(){
       $("dlgText").textContent=fmtDateTime(pending.startedAt)+" 開始 ・ "+fmtKm(pending.distance||0)+" の走行が未完了です。";
       $("dialogWrap").classList.add("on");
     }
+    /* 初期設定スライド: 未完了なら初回起動として表示する（サイドバーの「初期設定」からも開き直せる） */
+    if(!S.settings.onboarded)openOnboarding();
     /* 設定「アプリを開いたら自動で記録開始」がオンのときだけ、起動時に記録を開始する（既定オフ）。
        未完了走行の確認ダイアログが出ているときは自動開始しない */
     if(S.settings.autoRec&&!pending&&!S.rec.active)startRec();
