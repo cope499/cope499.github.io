@@ -30,7 +30,7 @@ var CIRC=301.6, JP={latMin:31,latMax:45.6,lngMin:129,lngMax:146};
 
 /* ================= state ================= */
 var S={
-  settings:{carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"plain",bgLight:"plain",bgDark:"plain",hero:"car",theme:"dark",mapTheme:"dark",snapUrl:"",avEnabled:true,avLink:true,avVols:[15,22,30,37,45,52,60,72,84,92],avSmooth:true,avPresets:[{name:"プリセット1",vols:[15,22,30,37,45,52,60,72,84,92]},{name:"プリセット2",vols:[15,22,30,37,45,52,60,72,84,92]},null,null,null],avPresetSel:0,avPresetsSeeded:true,avPresetsSeedV2:true,avPresetsSeedV3:true,onboarded:false,btDevice:null,intervals:{},indicatorBase:{},shakenDate:""},
+  settings:{carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"plain",bgLight:"plain",bgDark:"plain",hero:"car",heroAspect:0,theme:"dark",mapTheme:"dark",snapUrl:"",avEnabled:true,avLink:true,avVols:[15,22,30,37,45,52,60,72,84,92],avSmooth:true,avPresets:[{name:"プリセット1",vols:[15,22,30,37,45,52,60,72,84,92]},{name:"プリセット2",vols:[15,22,30,37,45,52,60,72,84,92]},null,null,null],avPresetSel:0,avPresetsSeeded:true,avPresetsSeedV2:true,avPresetsSeedV3:true,onboarded:false,btDevice:null,intervals:{},indicatorBase:{},shakenDate:""},
   customBg:null, customBgLight:null, customBgDark:null, customHero:null,
   maint:[], drives:[], purchases:[],
   tab:"home", settingsPage:null, drawerOpen:false, sheetOpen:null,
@@ -38,6 +38,15 @@ var S={
   rec:{active:false,id:null,watchId:null,startedAt:0,elapsedBase:0,timer:null,sections:[],distance:0,points:0,forceNew:true,lastSave:0,wakeLock:null,lastPosAt:0}
 };
 function $(id){return document.getElementById(id);}
+/* 表示領域の高さを実測して --appH に入れる: 100lvh は「最大の」ビューポート高で、
+   ブラウザUI表示中など実表示より大きいことがあり、その分だけ .view が画面下へ
+   はみ出して、中身が収まる高さでもスクロールバー（スクロール可能な余り）が生じる。
+   innerHeight 実測なら .view が表示領域ぴったりになり、収まる画面はスクロールしない */
+function setAppH(){document.documentElement.style.setProperty("--appH",window.innerHeight+"px");}
+setAppH();
+window.addEventListener("resize",setAppH);
+window.addEventListener("orientationchange",function(){setTimeout(setAppH,80);});
+if(window.visualViewport)window.visualViewport.addEventListener("resize",setAppH);
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
 function fmtInt(n){return Math.round(n).toLocaleString("ja-JP");}
 function fmtKm(m){return (m/1000).toFixed(2)+" km";}
@@ -211,10 +220,16 @@ function applyTheme(){
      アップロードがなければ画像を出さず、プレースホルダ表示にする（背景側の選択とは無関係） */
   var hasHero=!!S.customHero;
   var hpEl=document.querySelector(".heroPhoto"); if(hpEl)hpEl.classList.toggle("nohero",!hasHero);
+  /* ぼかし帯と上への広げは画像があるときだけ: .hero 側にも同じ状態を持たせる */
+  var heroEl=document.querySelector(".hero"); if(heroEl)heroEl.classList.toggle("nohero",!hasHero);
   var hiEl=$("heroImg");
-  if(hasHero){hiEl.src=S.customHero;}
-  else{hiEl.removeAttribute("src");}
+  var hbEl=$("heroImgBlur");
+  if(hasHero){hiEl.src=S.customHero; if(hbEl)hbEl.src=S.customHero;}
+  else{hiEl.removeAttribute("src"); if(hbEl)hbEl.removeAttribute("src");}
   var hphEl=$("heroPlaceholder"); if(hphEl)hphEl.style.display=hasHero?"none":"flex";
+  layoutHero();
+  /* 設定の「画像の位置を調整」は、画像が設定されているときだけ出す */
+  var adjEl=$("btnHeroAdjust"); if(adjEl)adjEl.style.display=hasHero?"":"none";
   $("heroCarName").textContent=S.settings.carName||"";
   var hk=String(S.settings.heroKicker||"");
   $("heroKicker").textContent=hk; $("heroKicker").style.display=hk?"":"none";
@@ -231,6 +246,63 @@ function applyTheme(){
   var sw=$("accentSwatches").children;
   for(var j=0;j<sw.length;j++)sw[j].classList.toggle("sel",sw[j].getAttribute("data-ac")===S.settings.accent);
 }
+/* ================= ヒーロー枠のレイアウト =================
+   枠の縦横比は画像の比率に合わせる（1対1固定にはしない）:
+   ・横長の画像: 枠も横長になり、左右が画面外へ切れず全体が収まる
+   ・細長い画像: 枠の高さは幅の HERO_FRAME_MAX_H 倍で頭打ちにする。
+     その内側では下部の最大で正方形ぶん（幅と同寸）までをシャープに表示し、
+     それより上の帯は同じ画像をぼかした帯（.heroStripBlur）で埋める。
+     帯の下端はマスクのグラデーションでシャープな部分へ溶かす */
+var HERO_FRAME_MAX_H=1.45;
+function heroAspectVal(){
+  if(!S.customHero)return 1;
+  var a=parseFloat(S.settings.heroAspect)||0;
+  if(a>0)return a;
+  var hi=$("heroImg");
+  if(hi&&hi.naturalWidth&&hi.naturalHeight)return hi.naturalWidth/hi.naturalHeight;
+  return 1;
+}
+function layoutHero(){
+  var hp=document.querySelector(".heroPhoto"); if(!hp)return;
+  var W=hp.clientWidth; if(!W)return;
+  var a=heroAspectVal();
+  var frameH=W/a;
+  var maxH=Math.min(W*HERO_FRAME_MAX_H,window.innerHeight*0.82);
+  if(frameH>maxH)frameH=maxH;
+  if(frameH<40)frameH=40;
+  hp.style.aspectRatio=W+" / "+frameH;
+  var strip=$("heroStripBlur"), simg=$("heroImgStrip");
+  if(!strip)return;
+  if(simg&&S.customHero&&simg.getAttribute("src")!==S.customHero)simg.src=S.customHero;
+  /* ぼかし帯は細長い画像（比率が1未満）のときだけ: シャープな表示は
+     下部の最大で正方形ぶんまでで、それより上が帯になる */
+  var stripH=(a<1&&S.customHero)?frameH-Math.min(W,frameH):0;
+  if(stripH>4){
+    strip.style.display="block";
+    var f=stripH/frameH;
+    var fade=Math.min(0.14,f*0.6);
+    var solid=Math.max(0,f-fade)*100, end=f*100;
+    var g="linear-gradient(180deg,#000 0%,#000 "+solid+"%,transparent "+end+"%)";
+    strip.style.webkitMaskImage=g;
+    strip.style.maskImage=g;
+  }else{
+    strip.style.display="none";
+  }
+}
+window.addEventListener("resize",function(){layoutHero();});
+(function(){
+  var hi=$("heroImg"); if(!hi)return;
+  hi.addEventListener("load",function(){
+    if(!this.naturalWidth||!this.naturalHeight)return;
+    var a=this.naturalWidth/this.naturalHeight;
+    /* 保存済みの比率が無い／ずれている場合は実測で更新する（旧バージョンで
+       正方形に切り抜いた画像は比率1として扱われ、従来どおり表示される） */
+    if(Math.abs((parseFloat(S.settings.heroAspect)||0)-a)>0.01){
+      S.settings.heroAspect=a; saveSettings();
+    }
+    layoutHero();
+  });
+})();
 function markThumbSel(gridId,val){var g=$(gridId);if(!g)return;var b=g.children;for(var i=0;i<b.length;i++)b[i].classList.toggle("sel",b[i].getAttribute("data-v")===val);}
 function saveSettings(){return kvSet("settings",S.settings);}
 /* 自動記録開始トグル（設定「記録・データ」）: 既定はオフ。オンのときだけ起動時に startRec する */
@@ -335,6 +407,155 @@ function readImageFile(file,cb){
   img.src=url;
 }
 
+/* ================= 車画像のトリミング（専用画面） =================
+   アップロードした車画像を、ヒーロー表示と同じ枠の比率に合わせて切り抜く
+   専用画面。枠の比率は画像の比率に合わせる（1対1固定にはしない）:
+   横長の画像は枠も横長で、左右を切り取らず全体が入る。細長い画像は
+   枠の高さを幅の HERO_FRAME_MAX_H 倍で頭打ちにし、ホーム画面では
+   その下部がシャープに、上部がぼかしで表示される（layoutHero 参照）。
+   枠の中でドラッグで位置を動かし、ピンチ／拡大スライダーで拡大率を
+   調整して、「決定」で見えている範囲だけを枠の比率のまま切り抜いて
+   customHero に保存する。表示中は window.__cropOpen を立て、
+   背面のドロワー開閉スワイプ判定を止める */
+var cropSrc=null, cropBase=1, cropZoomF=1, cropX=0, cropY=0, cropObjUrl=null, cropAspect=1;
+function cropFrameSize(){
+  var f=$("cropFrame");
+  return f?{w:f.clientWidth,h:f.clientHeight}:{w:0,h:0};
+}
+/* 画像が枠からはみ出さないよう、位置を「枠を覆う範囲」に収める */
+function cropClamp(){
+  var s=cropFrameSize(); if(!cropSrc||!s.w)return;
+  var sc=cropBase*cropZoomF;
+  var iw=cropSrc.naturalWidth*sc, ih=cropSrc.naturalHeight*sc;
+  cropX=Math.min(0,Math.max(s.w-iw,cropX));
+  cropY=Math.min(0,Math.max(s.h-ih,cropY));
+}
+function cropPaint(){
+  var el=$("cropImg"); if(!el||!cropSrc)return;
+  var sc=cropBase*cropZoomF;
+  el.style.transform="translate("+cropX+"px,"+cropY+"px) scale("+sc+")";
+  var z=$("cropZoom"); if(z)z.value=String(Math.round(cropZoomF*100));
+}
+/* 拡大率の変更は枠の中心を固定して行う（中心に見えていたものがずれない） */
+function cropSetZoom(nz){
+  nz=Math.min(3,Math.max(1,nz));
+  if(!cropSrc){cropZoomF=nz; return;}
+  var s=cropFrameSize();
+  var oldSc=cropBase*cropZoomF, newSc=cropBase*nz;
+  var cx=s.w/2, cy=s.h/2;
+  cropX=cx-(cx-cropX)*(newSc/oldSc);
+  cropY=cy-(cy-cropY)*(newSc/oldSc);
+  cropZoomF=nz;
+  cropClamp(); cropPaint();
+}
+function openCrop(src){
+  var scr=$("cropScreen"); if(!scr)return;
+  window.__cropOpen=true;
+  scr.classList.add("on");
+  var img=new Image();
+  img.onload=function(){
+    cropSrc=img;
+    var el=$("cropImg"); if(el)el.src=src;
+    /* 枠の比率は画像に合わせる: 横長はそのままの比率、細長い画像は
+       高さが幅の HERO_FRAME_MAX_H 倍の枠で頭打ちにする */
+    var ia=img.naturalWidth/img.naturalHeight;
+    cropAspect=ia<1?Math.max(ia,1/HERO_FRAME_MAX_H):ia;
+    var fr=$("cropFrame");
+    if(fr){fr.style.aspectRatio=String(cropAspect); fr.style.setProperty("--cropA",String(cropAspect));}
+    var hint=document.querySelector(".cropHint");
+    if(hint)hint.textContent=ia<1
+      ?"細長い画像は、ホーム画面では上部がぼかし表示になります。枠の下部に車を合わせてください。ドラッグで位置を動かし、ピンチで拡大・縮小できます。"
+      :"枠がホーム画面での表示範囲です。横長の画像は左右を切り取らず、そのままの比率で表示されます。ドラッグで位置を動かし、ピンチで拡大・縮小できます。";
+    /* 枠を覆う（cover）最小倍率を基準にし、中央寄せから始める */
+    requestAnimationFrame(function(){
+      if(!cropSrc)return;
+      var s=cropFrameSize(); if(!s.w)return;
+      cropBase=Math.max(s.w/img.naturalWidth,s.h/img.naturalHeight);
+      cropZoomF=1;
+      cropX=(s.w-img.naturalWidth*cropBase)/2;
+      cropY=(s.h-img.naturalHeight*cropBase)/2;
+      cropClamp(); cropPaint();
+    });
+  };
+  img.onerror=function(){ closeCrop(); toast("画像を読み込めませんでした"); };
+  img.src=src;
+}
+function openCropFile(file){
+  if(cropObjUrl)URL.revokeObjectURL(cropObjUrl);
+  cropObjUrl=URL.createObjectURL(file);
+  openCrop(cropObjUrl);
+}
+function closeCrop(){
+  window.__cropOpen=false;
+  var scr=$("cropScreen"); if(scr)scr.classList.remove("on");
+  cropSrc=null;
+  var el=$("cropImg"); if(el)el.removeAttribute("src");
+  if(cropObjUrl){URL.revokeObjectURL(cropObjUrl); cropObjUrl=null;}
+}
+function cropCommit(){
+  if(!cropSrc)return;
+  var s=cropFrameSize(); if(!s.w)return;
+  var sc=cropBase*cropZoomF;
+  /* 枠に見えている範囲（元画像の座標系）を、枠の比率のまま切り抜く */
+  var sx=-cropX/sc, sy=-cropY/sc, sw=s.w/sc, sh=s.h/sc;
+  var ow=Math.max(2,Math.min(1200,Math.round(sw)));
+  var oh=Math.round(ow/cropAspect);
+  if(oh>1700){oh=1700; ow=Math.max(2,Math.round(oh*cropAspect));}
+  var c=document.createElement("canvas"); c.width=ow; c.height=oh;
+  c.getContext("2d").drawImage(cropSrc,sx,sy,sw,sh,0,0,ow,oh);
+  var url=c.toDataURL("image/jpeg",0.85);
+  S.settings.heroAspect=ow/oh;
+  S.customHero=url; kvSet("customHero",url); S.settings.hero="customHero"; saveSettings(); applyTheme();
+  closeCrop();
+  toast("ヒーロー画像を設定しました");
+}
+function wireCrop(){
+  var frame=$("cropFrame"); if(!frame)return;
+  var pts={}, lastDist=0, lastX=0, lastY=0;
+  frame.addEventListener("pointerdown",function(e){
+    try{frame.setPointerCapture(e.pointerId);}catch(err){}
+    pts[e.pointerId]={x:e.clientX,y:e.clientY};
+    lastX=e.clientX; lastY=e.clientY;
+    var ids=Object.keys(pts);
+    if(ids.length===2){
+      var a=pts[ids[0]], b=pts[ids[1]];
+      lastDist=Math.hypot(a.x-b.x,a.y-b.y);
+      lastX=(a.x+b.x)/2; lastY=(a.y+b.y)/2;
+    }
+  });
+  frame.addEventListener("pointermove",function(e){
+    if(!pts[e.pointerId]||!cropSrc)return;
+    pts[e.pointerId]={x:e.clientX,y:e.clientY};
+    var ids=Object.keys(pts);
+    if(ids.length===2){
+      var a=pts[ids[0]], b=pts[ids[1]];
+      var d=Math.hypot(a.x-b.x,a.y-b.y);
+      var mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+      if(lastDist>0&&d>0)cropSetZoom(cropZoomF*d/lastDist);
+      lastDist=d;
+      cropX+=mx-lastX; cropY+=my-lastY; lastX=mx; lastY=my;
+      cropClamp(); cropPaint();
+    }else if(ids.length===1){
+      cropX+=e.clientX-lastX; cropY+=e.clientY-lastY;
+      lastX=e.clientX; lastY=e.clientY;
+      cropClamp(); cropPaint();
+    }
+  });
+  function endPt(e){ delete pts[e.pointerId]; lastDist=0; }
+  frame.addEventListener("pointerup",endPt);
+  frame.addEventListener("pointercancel",endPt);
+  frame.addEventListener("wheel",function(e){
+    e.preventDefault();
+    cropSetZoom(cropZoomF*(e.deltaY<0?1.08:0.93));
+  },{passive:false});
+  var z=$("cropZoom");
+  if(z)z.addEventListener("input",function(){ cropSetZoom((parseInt(z.value,10)||100)/100); });
+  var cancel=$("cropCancel"); if(cancel)cancel.addEventListener("click",closeCrop);
+  var done=$("cropDone"); if(done)done.addEventListener("click",cropCommit);
+  var adj=$("btnHeroAdjust");
+  if(adj)adj.addEventListener("click",function(){ if(S.customHero)openCrop(S.customHero); });
+}
+
 /* ================= tabs / drawer / sheets ================= */
 var SETTINGS_PAGES={general:"設定",vehicle:"車両・整備",trips:"走行の記録",exchange:"交換履歴",record:"記録・データ"};
 function openSettingsPage(page){
@@ -359,11 +580,16 @@ function closeSettingsPage(){
 }
 function switchTab(name){
   S.tab=name;
+  /* サイドバー（ドロワー）はホーム画面からのみ開ける: ホームを離れたら
+     丸ボタンを隠し（html.home-tab で CSS が制御）、開いていたら閉じる */
+  document.documentElement.classList.toggle("home-tab",name==="home");
+  if(name!=="home"&&S.drawerOpen)closeDrawer();
   closeSettingsPage();
   ["home","drive","autovol"].forEach(function(t){$("view-"+t).classList.toggle("on",t===name);});
   var btns=document.querySelectorAll(".tabbtn");
   for(var i=0;i<btns.length;i++)btns[i].setAttribute("aria-selected",String(btns[i].getAttribute("data-tab")===name));
   moveTabInd(false);
+  if(name==="home"){layoutHero();}
   if(name==="drive"){setTimeout(function(){resizeFallback();initLeafMap();drawFallbackMap();drawLeafAll();},60);}
   if(name==="autovol"){if(typeof avOnTabShow==="function")avOnTabShow();}
   else if(typeof avOnTabHide==="function")avOnTabHide();
@@ -524,14 +750,9 @@ function initTabBar(){
     tabDragSuppressClick=true;
     setTimeout(function(){tabDragSuppressClick=false;},350);
     tabIndEl.classList.remove("noanim");
-    var r=tabbarEl.getBoundingClientRect(), cx=e.clientX-r.left;
-    var best=null,bd=Infinity;
-    tabbarEl.querySelectorAll(".tabbtn").forEach(function(b){
-      var d=Math.abs(b.offsetLeft+b.offsetWidth/2-cx);
-      if(d<bd){bd=d;best=b;}
-    });
-    if(best)switchTab(best.getAttribute("data-tab"));
-    else moveTabInd(false);
+    /* タブの切替はタップのみ: バーの上を左右にドラッグして離してもタブは
+       切り替えず、ピルは選択中のタブへ戻る（スワイプでタブ移動は不可） */
+    moveTabInd(false);
   });
   window.addEventListener("pointercancel",function(){
     tabLpClear();
@@ -629,7 +850,7 @@ function animateDrawerTo(open,fromTx){
   }
   drawerAnim={raf:requestAnimationFrame(frame)};
 }
-function openDrawer(){if(S.sheetOpen||S.settingsPage)return;animateDrawerTo(true);}
+function openDrawer(){if(S.sheetOpen||S.settingsPage)return; if(S.tab!=="home")return; animateDrawerTo(true);}
 function closeDrawer(){animateDrawerTo(false);}
 function openSheet(id){
   S.sheetOpen=id; var w=$(id); w.classList.add("on");
@@ -715,13 +936,12 @@ document.addEventListener("touchmove",function(e){
 },{passive:false});
 document.addEventListener("contextmenu",function(e){if(!e.target.closest("input,textarea,select"))e.preventDefault();});
 
-/* 画面のどこからでも右スワイプでドロワーを指追従開閉 + タブスワイプ
-   ※ ドロワー（サイドバー）の右スワイプ開閉は全タブ・全カードで有効にする:
-     ホーム／履歴／ドライブどのタブでも、ヒーロー・走行距離・ゲージ・統計・一覧・
-     グラフ・記録パネルなど各カードの上から始めた右スワイプで開けるようにする。
-     ホーム／履歴で無効のままにするのは「スワイプでタブが切り替わる」遷移だけ
-     （コンテンツが横にずれる・タブが切り替わる動きは出さない）。タブ遷移の無効化は
-     touchend の遷移判定の手前でのみ行い、ドロワーのドラッグ候補は全タブで作る
+/* ホーム画面での右スワイプでドロワーを指追従開閉（タブスワイプは無し）
+   ※ ドロワー（サイドバー）はホーム画面からのみ遷移できる: 開くドラッグ候補は
+     ホームタブのときだけ作り、ドライブ／オートボリュームでは右スワイプしても
+     サイドバーは出ない。ホームではヒーロー・走行距離・ゲージ・統計・一覧・
+     グラフなど各カードの上から始めた右スワイプで開ける。
+     左右スワイプでタブが切り替わる遷移は全タブで無効（切替はタブバーのタップのみ）
    開く: メイン画面では開始位置を問わず、右向きで横成分が縦成分を十分上回るドラッグが対象
    （縦スクロール・シート操作と競合させないため、横が支配的な動きでのみ発火させる）。
    閉じる: 開いている間は画面の全域が対象。ドロワー内の入力欄・トグル類の上、タブバーの上、
@@ -863,7 +1083,7 @@ document.addEventListener("touchstart",function(e){
   tsX=t.clientX; tsY=t.clientY; tsT=Date.now(); tsOnMap=!!e.target.closest("#mapBox"); tsOnTab=!!e.target.closest("#tabbar");
   drawerDrag=null; settingsDrag=null;
   if(anySheetOpen())return;
-  if(window.__obOpen)return; /* 初期設定スライド表示中は背面のドロワー開閉スワイプを止める */
+  if(window.__obOpen||window.__cropOpen)return; /* 初期設定スライド／画像調整画面の表示中は背面のドロワー開閉スワイプを止める */
   /* 設定ページ表示中はドロワー開閉の候補を作らず、代わりに「指追従で戻る」候補を作る:
      左端からでも画面のどこからでも、右向きの横ドラッグで設定ページが指に追従する。
      ここでは候補を作るだけで何も横取りしないので、タップや縦スクロールは従来通り働く */
@@ -872,12 +1092,12 @@ document.addEventListener("touchstart",function(e){
     settingsDrag={startX:tsX,startY:tsY,tx:0,active:false,lastX:tsX,lastT:Date.now(),vx:0};
     return;
   }
-  /* 全タブ共通: ホーム／履歴／ドライブいずれのタブでも、どのカードの上からでも
-     右スワイプでドロワー（サイドバー）を開けるよう、ここでタブによる打ち切りはしない。
-     以前はホーム／履歴で候補自体を作らないようにしていたため、この2タブでは
-     右スワイプでサイドバーが出なくなっていた。ホーム／履歴で止めるのは
-     touchend 側の「スワイプでタブ遷移」だけで、ドロワーの開閉は対象外とする。
-     開いている間の閉じるドラッグも同様に全タブで候補を作る */
+  /* サイドバー（ドロワー）はホーム画面からのみ開ける: 開く候補はホームタブの
+     ときだけ作る。ドライブ／オートボリュームのタブでは右スワイプしても
+     サイドバーは出ない（オートボリュームでは、その横スワイプがプリセットの
+     ページャーにそのまま渡り、プリセットが切り替わる）。
+     開いている間の閉じるドラッグは、ドロワーがホームからしか開かない以上
+     実質ホーム上での操作になるが、従来どおり全域で候補を作る */
   if(S.drawerOpen){
     /* 開いている間は開始位置を問わない: ドロワー内の入力欄・トグル・ボタンの上でも、タブバーの上でも、
        右にずれて見えているメイン画面（スクリム越しのカードやボタン）の上でも、メニューボタン上でも
@@ -896,8 +1116,11 @@ document.addEventListener("touchstart",function(e){
     if(distScroller&&distScroller.scrollLeft>1)return;
     if(e.target.closest("#dialogWrap,#confirmWrap"))return;
     /* メイン画面では開始位置を問わない: どこから始めても候補にする（タブバーの上だけはタブ操作専用）。
-       実際に開くかどうかは touchmove 側で「横が縦を十分上回る」場合にだけ決める */
-    if(!tsOnTab)drawerDrag={mode:"open",startX:tsX,startY:tsY,baseTx:-drawerTravel(),tx:-drawerTravel(),active:false,lastX:tsX,lastT:Date.now(),vx:0};
+       実際に開くかどうかは touchmove 側で「横が縦を十分上回る」場合にだけ決める。
+       ホームタブ以外では候補自体を作らない（サイドバーはホームからのみ）。
+       プリセットのページャーの上から始めた横スワイプも候補にしない
+       （ページャーの横スクロールをドロワーが横取りしないための保険） */
+    if(!tsOnTab&&S.tab==="home"&&!e.target.closest("#avPresets"))drawerDrag={mode:"open",startX:tsX,startY:tsY,baseTx:-drawerTravel(),tx:-drawerTravel(),active:false,lastX:tsX,lastT:Date.now(),vx:0};
   }
   /* 候補ができたら指が動き出す前に描画準備を済ませる（初動対策） */
   if(drawerDrag)prepDrawerDrag();
@@ -976,7 +1199,7 @@ document.addEventListener("touchend",function(e){
   var dx=t.clientX-tsX, dy=t.clientY-tsY;
   if(tsOnTab)return;
   if(anySheetOpen())return;
-  if(window.__obOpen)return;
+  if(window.__obOpen||window.__cropOpen)return;
   if(S.drawerOpen)return;
   if(S.settingsPage){
     /* 設定ページ表示中: 右スワイプ（左端からのドラッグ含む）でサイドバーを開かず、
@@ -985,15 +1208,11 @@ document.addEventListener("touchend",function(e){
     if(dx>=56&&Math.abs(dy)<=Math.abs(dx)*0.75)switchTab(S.tab||"home");
     return;
   }
-  if(Math.abs(dy)>70||Date.now()-tsT>600)return;
-  if(tsOnMap||Math.abs(dx)<64)return;
-  /* ホーム／オートボリュームタブでは左右どちらのスワイプでもタブ遷移しない（切替はタブボタンのタップのみ）。
-     ※ ここで止めるのはタブ遷移だけ: 右スワイプでサイドバー（ドロワー）を開く処理は
-       この関数の冒頭の endDrawerDrag で既に処理済みなので、この打ち切りの影響は受けない */
-  if(S.tab==="home"||S.tab==="autovol")return;
-  var order=["home","drive","autovol"], i=order.indexOf(S.tab);
-  if(dx<0&&i<2)switchTab(order[i+1]);
-  if(dx>0&&i>0)switchTab(order[i-1]);
+  /* 左右スワイプでのタブ遷移は全タブで無効: タブの切替はタブバーのタップのみ。
+     右スワイプでサイドバー（ドロワー）を開く処理は、この関数の冒頭の
+     endDrawerDrag で既に処理済みなので、ここで打ち切っても影響はない
+     （ドロワーを開く候補自体もホームタブのときだけ作られる） */
+  return;
 },{passive:true,capture:true});
 
 ;
@@ -1764,16 +1983,15 @@ function avVols(){
    この2つ＋空き3枠になり、既存ユーザーの空き枠は init で初回だけ2つを埋める）。
    追加は最大3つまで（合計5つまで）。削除は残り1つになるまで可能で、
    最低1つは必ず残る（最後の1つは削除できない）。
-   選択はドロップダウンではなくiOS設定風のリスト行で行う（走行中の操作を
-   簡単にするため）。リストには登録済みのプリセットだけを行に出し、
-   空き枠の行は出さない。登録済みの行を押すとそのカーブが現在のカーブに適用される。
+   選択は左右スワイプのページャーで行う: 登録済みのプリセットだけをページに出し
+   （空き枠のページは出さない）、1つだけが見える状態で横にスライドすると
+   そのプリセットのカーブが現在のカーブに適用される。見えているものが選択中
+   なので、チェックマークは置かない。
    プリセット選択中にカーブを変えると、その変更は選択中のプリセットへ
    その場で書き戻される（自動保存。保存ボタンは置かない。選択も外れない）。
-   「編集」ボタンで編集モードに入ると、リスト末尾に「追加」行が出て、
-   タップで現在のカーブが新しいプリセットとして追加される。
-   編集モードでは行タップで編集対象を選択でき、名前の変更は各行の名前表示
-   そのものがテキストボックスに変わってその場で書き換えられる。
-   リセットと削除は編集パネル側のボタンから、選択中のプリセットに対して行う */
+   「編集」ボタンで編集モードに入ると、表示中のページの名前がテキストボックスに
+   変わってその場で変更でき、編集パネルから追加（現在のカーブを新規プリセットに）・
+   表示中プリセットのリセット・全リセット・削除ができる */
 function avPresets(){
   var p=Array.isArray(S.settings.avPresets)?S.settings.avPresets:[];
   var out=[];
@@ -1796,13 +2014,15 @@ function avSyncSelectedPreset(){
   presets[sel]={name:presets[sel].name,vols:avVols()};
   S.settings.avPresets=presets;
 }
-/* 編集モードで選択中（ピンクチェック）のプリセット枠番号の配列。複数選択可で、
-   リセット／削除は選択中のすべてに対して行う。
-   適用中のプリセット（settings.avPresetSel）とは別の、編集専用の選択。
-   リストがどちらのモード（通常／編集）で描かれているかの記録も持つ:
-   renderAv はGPS更新などでも呼ばれるため、行の組み直しはモードが変わったときだけ行う */
-var avEditSels=[];
-var avPresetsBuiltEditing=null;
+/* ページャーのページ並び（登録済みプリセットの枠番号を順に並べたもの）と、
+   編集モードで対象にするプリセットの枠番号。編集対象は「表示中のページ」の
+   プリセットで、適用中のプリセット（settings.avPresetSel）とは別に持つ。
+   ページの組み直しは buildAvPresets のみが行い、renderAv（GPS更新などでも
+   呼ばれる）はページに触らない（名前入力中のテキストボックスを消さないため） */
+var avPagerSlots=[];
+var avEditSlot=-1;
+var avPagerJump=false;
+var avPagerTimer=null;
 /* 登録済みプリセットの数と、最初の登録済み枠の番号 */
 function avPresetCount(){
   return avPresets().filter(function(p){return !!p;}).length;
@@ -1812,42 +2032,101 @@ function avFirstPresetIndex(){
   for(var i=0;i<presets.length;i++)if(presets[i])return i;
   return -1;
 }
-/* 選択中の枠番号のうち、登録済みプリセットを指しているものだけを返す */
-function avEditTargets(){
-  var presets=avPresets();
-  return avEditSels.filter(function(i){
-    return typeof i==="number"&&i>=0&&i<AV_PRESET_MAX&&!!presets[i];
+/* 登録済みプリセットの枠番号を順に並べたもの（ページャーのページ並び） */
+function avRegSlots(){
+  var presets=avPresets(), out=[];
+  presets.forEach(function(p,i){ if(p)out.push(i); });
+  return out;
+}
+/* プリセット i を現在のカーブへ適用する */
+function avApplyPreset(i){
+  /* プリセットの中身は適用時点に読み直す。古いオブジェクトを捕捉したままだと、
+     選択中プリセットへの自動保存（avSyncSelectedPreset が S.settings.avPresets を
+     新しいオブジェクトへ差し替える）で p が古いカーブのまま取り残され、
+     別のプリセットを選んで戻ってきたときに編集が反映されなくなる */
+  var cur=avPresets()[i];
+  if(!cur)return;
+  S.settings.avVols=cur.vols.slice();
+  S.settings.avVols=avVols(); /* 長さ・範囲・単調非減少に正規化して取り込む */
+  S.settings.avPresetSel=i;
+  buildAvPoints(); renderAv();
+  /* 適用できたこと自体は知らせない（トーストは出さないのがユーザーの指定）。
+     保存に失敗したときだけ伝える */
+  saveSettings().then(function(ok){
+    if(!ok)toast("保存できませんでした");
   });
 }
-/* 編集モードの選択状態を、行のピンクチェック／ピンク枠とパネルのボタン表示へ合わせる
-   （行の組み直しはしないので、名前入力中のテキストボックスは消えない） */
-function avRefreshEditSelUI(){
-  for(var pi=0;pi<AV_PRESET_MAX;pi++){
-    var pb=$("avPresetBtn"+pi);
-    if(pb){
-      var on=!!avPresetEditing&&avEditSels.indexOf(pi)>=0;
-      pb.classList.toggle("esel",on);
-      if(avPresetEditing)pb.setAttribute("aria-pressed",String(on));
-    }
+/* ページ1枚分の送り量（ストライド）: 隣り合うページの左端どうしの距離。
+   カードは窓より短く、ページ幅≠ページャーの表示幅なので、丸の位置も
+   ページ送りもすべてこの実測ストライドを基準にする（表示幅で割ると
+   落ち着き位置がずれ、選択中の丸がグレードットの中心から外れて見える） */
+function avPageStride(box){
+  var pages=box.querySelectorAll(".avPage");
+  if(pages.length>1)return pages[1].offsetLeft-pages[0].offsetLeft;
+  if(pages.length===1)return pages[0].offsetWidth;
+  return box.clientWidth;
+}
+/* 赤い円盤を、ページャーのスクロール量に追従させる。
+   円盤の位置は scrollLeft をページ送り量（ストライド）で割った小数位置から決め、
+   隣り合うグレードット（窓）の実測 offsetLeft の間をその割合で補間する。
+   スライドし始めた瞬間から円盤が動き出し、指の動きにそのまま追従する。
+   円盤は各窓の中に置いた複製（.avDotIn）を、円盤の絶対位置から窓ごとの
+   相対位置へ直して動かすことで描く。窓は円形に切り取る（overflow:hidden）
+   ため、円盤は窓の内側でしか見えず、ドット列の外や隣のドットへはみ出して
+   見えることはない。位置は最初と最後のドットの間でクランプする。
+   落ち着いた位置（scrollLeft がページの倍数）では補間係数が 0 になり、
+   円盤が対応する窓いっぱいに重なって、そのドットだけが赤く見える。
+   スクロールイベントのたびに呼ぶ */
+function avSyncDots(){
+  var box=$("avPresets"), dots=$("avPresetDots");
+  if(!box||!dots||!avPagerSlots.length)return;
+  var all=dots.querySelectorAll("i");
+  if(!all.length||!box.clientWidth)return;
+  var stride=avPageStride(box);
+  if(!stride)return;
+  var pos=box.scrollLeft/stride;
+  pos=Math.max(0,Math.min(all.length-1,pos));
+  var lo=Math.floor(pos);
+  var hi=Math.min(all.length-1,lo+1);
+  var frac=pos-lo;
+  var x=all[lo].offsetLeft+(all[hi].offsetLeft-all[lo].offsetLeft)*frac;
+  for(var k=0;k<all.length;k++){
+    var disc=all[k].querySelector(".avDotIn");
+    if(disc)disc.style.transform="translateX("+(x-all[k].offsetLeft)+"px)";
   }
-  avUpdatePresetEditUI();
 }
-/* 行タップで枠 i の選択／解除を切り替える（複数選択可） */
-function avToggleEditPreset(i){
-  var ix=avEditSels.indexOf(i);
-  if(ix>=0)avEditSels.splice(ix,1);
-  else avEditSels.push(i);
-  avRefreshEditSelUI();
-}
-/* 名前入力欄のタップでは解除しない: 未選択なら選択に加えるだけにする */
-function avEnsureEditPreset(i){
-  if(avEditSels.indexOf(i)<0)avEditSels.push(i);
-  avRefreshEditSelUI();
+/* ページャーがページに落ち着いたときの処理: ドットを現在のページに合わせ、
+   通常モードでは表示中のプリセットを適用し、編集モードでは編集対象を
+   表示中のプリセットへ移す（編集モードではスワイプしても適用はしない）。
+   iOS ではスナップアニメーションの途中でスクロールイベントの間隔が空き、
+   デバウンス（120ms）だけだと「まだ動いている途中」でここが走ってしまう
+   ことがある（カードが半分ずれた状態で適用が走る）。なので、呼ばれるたびに
+   スクロール位置を記録し、前回と同位置＝本当に止まってから初めて処理する */
+var avSettleLastPos=null;
+function avPagerSettle(){
+  var box=$("avPresets"); if(!box||!box.clientWidth||!avPagerSlots.length)return;
+  if(avSettleLastPos!==box.scrollLeft){
+    avSettleLastPos=box.scrollLeft;
+    if(avPagerTimer)clearTimeout(avPagerTimer);
+    avPagerTimer=setTimeout(avPagerSettle,90);
+    return;
+  }
+  avSettleLastPos=null;
+  var stride=avPageStride(box); if(!stride)return;
+  var page=Math.round(box.scrollLeft/stride);
+  page=Math.max(0,Math.min(avPagerSlots.length-1,page));
+  avSyncDots();
+  var slot=avPagerSlots[page];
+  if(slot==null)return;
+  if(avPresetEditing){
+    if(slot!==avEditSlot){avEditSlot=slot; avUpdatePresetEditUI();}
+    return;
+  }
+  if(slot!==S.settings.avPresetSel)avApplyPreset(slot);
 }
 /* 「追加」: 現在のカーブを新しいプリセットとして、最初の空き枠に登録する。
-   合計5つ（＝追加は最大3つ）まで。追加は登録だけで、選択状態は変えない:
-   編集モードの選択（ピンクチェック）にも加えず、適用中のプリセットも切り替えない。
-   追加前に選択していたものだけが、そのまま選択されたままになる */
+   合計5つ（＝追加は最大3つ）まで。追加は登録だけで、適用中のプリセットも
+   編集対象も切り替えない（新しいプリセットはページャーの新しいページになる） */
 function avAddPreset(){
   if(!avPresetEditing)return; /* 追加は編集モードでのみ可能 */
   var presets=avPresets();
@@ -1861,7 +2140,7 @@ function avAddPreset(){
     toast(ok?("プリセット「"+presets[idx].name+"」を追加しました"):"保存できませんでした");
   });
 }
-/* プリセット名の変更: 編集モードで各行に出るテキストボックスから確定した時点で保存する。
+/* プリセット名の変更: 編集モードで表示中ページに出るテキストボックスから確定した時点で保存する。
    空欄にしたら元の名前に戻す */
 function avRenamePreset(i,inp){
   var presets=avPresets();
@@ -1875,112 +2154,80 @@ function avRenamePreset(i,inp){
     toast(ok?("名前を「"+nm+"」に変更しました"):"保存できませんでした");
   });
 }
+/* ページャーを組み直す: 登録済みプリセットを1ページずつ並べ、現在のプリセットの
+   ページへスクロール位置を合わせる。プログラム側で寄せたスクロールでは
+   適用が誤発しないよう、avPagerJump を立てている間は settle を無視する */
 function buildAvPresets(){
   var box=$("avPresets"); if(!box)return;
-  box.innerHTML="";
-  avPresetsBuiltEditing=!!avPresetEditing;
   var presets=avPresets();
-  /* 編集モードでは選択を実在する枠だけに絞る。自動で選択済みにはしない
-     （編集開始時は未選択スタート） */
-  if(avPresetEditing){
-    avEditSels=avEditTargets();
-  }
-  presets.forEach(function(p,i){
-    if(!p)return; /* 空き枠の行は出さない（登録済みのプリセットだけを並べる） */
-    /* 行。編集モードでは名前の入力欄を含むため、button ではなく div で組む */
-    var b=document.createElement("div");
-    b.className="avPresetBtn"+(avPresetEditing&&avEditSels.indexOf(i)>=0?" esel":"");
-    b.id="avPresetBtn"+i;
-    b.setAttribute("role","button"); b.tabIndex=0;
+  avPagerSlots=avRegSlots();
+  /* 現在のページ: 通常時は適用中のプリセット、編集時は編集対象のプリセット */
+  var curSlot=avPresetEditing?avEditSlot:S.settings.avPresetSel;
+  var curPage=avPagerSlots.indexOf(curSlot);
+  if(curPage<0)curPage=0;
+  if(avPresetEditing)avEditSlot=avPagerSlots.length?avPagerSlots[curPage]:-1;
+  box.innerHTML="";
+  avPagerSlots.forEach(function(slot){
+    var p=presets[slot];
+    var page=document.createElement("div");
+    page.className="avPage";
     if(avPresetEditing){
-      b.setAttribute("aria-pressed",String(avEditSels.indexOf(i)>=0));
-      /* 左端の丸いチェック: 選択中はピンクで塗られ、白いチェックが出る */
-      var ec=document.createElement("span");
-      ec.className="pEditCheck"; ec.setAttribute("aria-hidden","true");
-      ec.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
-      b.appendChild(ec);
       /* 編集モード: 名前表示そのものをテキストボックスにして、その場で書き換えられるようにする */
       var inp=document.createElement("input");
       inp.type="text"; inp.className="pNameInput"; inp.maxLength=20; inp.autocomplete="off";
       inp.value=p.name;
-      inp.setAttribute("aria-label","プリセット"+(i+1)+"の名前");
-      inp.addEventListener("change",function(){ avRenamePreset(i,inp); });
+      inp.setAttribute("aria-label","プリセット"+(slot+1)+"の名前");
+      inp.addEventListener("change",function(){ avRenamePreset(slot,inp); });
       inp.addEventListener("keydown",function(e){ if(e.key==="Enter"){e.preventDefault(); inp.blur();} });
-      inp.addEventListener("click",function(e){ e.stopPropagation(); avEnsureEditPreset(i); });
-      b.appendChild(inp);
+      page.appendChild(inp);
     }else{
       var nm=document.createElement("span"); nm.className="pName"; nm.textContent=p.name;
-      b.appendChild(nm);
-      var ck=document.createElement("span"); ck.className="pCheck"; ck.setAttribute("aria-hidden","true");
-      ck.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
-      b.appendChild(ck);
+      page.appendChild(nm);
     }
-    b.setAttribute("aria-label",avPresetEditing?("プリセット「"+p.name+"」の選択を切り替え"):("プリセット「"+p.name+"」を適用"));
-    function onRowActivate(){
-      if(avPresetEditing){
-        /* 編集モードでは適用せず、この行の選択／解除を切り替えるだけ（複数選択可） */
-        avToggleEditPreset(i);
-        return;
-      }
-      /* プリセットの中身はクリック時点に読み直す。ボタン生成時の p を捕捉したままだと、
-         選択中プリセットへの自動保存（avSyncSelectedPreset が S.settings.avPresets を
-         新しいオブジェクトへ差し替える）で p が古いカーブのまま取り残され、
-         別のプリセットを選んで戻ってきたときに編集が反映されなくなる */
-      var cur=avPresets()[i];
-      if(!cur)return;
-      S.settings.avVols=cur.vols.slice();
-      S.settings.avVols=avVols(); /* 長さ・範囲・単調非減少に正規化して取り込む */
-      S.settings.avPresetSel=i;
-      buildAvPoints(); renderAv();
-      /* 保存できたことを確認してから結果を出す（失敗を成功と伝えない） */
-      saveSettings().then(function(ok){
-        toast(ok?("プリセット「"+cur.name+"」を適用しました"):"保存できませんでした");
-      });
-    }
-    b.addEventListener("click",onRowActivate);
-    b.addEventListener("keydown",function(e){
-      if(e.target!==b)return;
-      if(e.key==="Enter"||e.key===" "){e.preventDefault(); onRowActivate();}
-    });
-    box.appendChild(b);
+    box.appendChild(page);
   });
-  /* 編集モードのときだけ、リスト末尾に「追加」行を出す（合計5つ未満のとき）。
-     タップで現在のカーブが新しいプリセットとして追加される */
-  if(avPresetEditing&&avPresetCount()<AV_PRESET_MAX){
-    var add=document.createElement("div");
-    add.className="avPresetAddBtn";
-    add.setAttribute("role","button"); add.tabIndex=0;
-    add.setAttribute("aria-label","現在のカーブを新しいプリセットとして追加");
-    add.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="pName">追加</span>';
-    add.addEventListener("click",avAddPreset);
-    add.addEventListener("keydown",function(e){
-      if(e.key==="Enter"||e.key===" "){e.preventDefault(); avAddPreset();}
+  /* ドット: ページが2つ以上あるときだけ出す。各グレードットは円形の窓で、
+     その内側に赤い円盤（.avDotIn）を1枚ずつ入れ、avSyncDots が全窓の
+     円盤を同じ絶対位置に揃えて動かす（見えるのは窓の内側だけ） */
+  var dots=$("avPresetDots");
+  if(dots){
+    dots.innerHTML="";
+    avPagerSlots.forEach(function(){
+      var win=document.createElement("i");
+      var disc=document.createElement("b");
+      disc.className="avDotIn";
+      win.appendChild(disc);
+      dots.appendChild(win);
     });
-    box.appendChild(add);
+    dots.style.display=avPagerSlots.length>1?"flex":"none";
   }
+  avPagerJump=true;
+  box.scrollLeft=curPage*avPageStride(box);
+  avSyncDots();
+  setTimeout(function(){avPagerJump=false;},100);
 }
-/* 編集モードで選択中のプリセットをすべて削除する。プリセットは最低1つ残すため、
-   選択分を消すと0件になる場合は削除できない（ボタン自体も出さない） */
+/* 表示中のプリセットを削除する。プリセットは最低1つ残すため、
+   残り1つのときは削除できない（ボタン自体も出さない） */
 function avDeletePreset(){
   if(!avPresetEditing)return; /* 削除は編集モードでのみ可能 */
   var presets=avPresets();
-  var targets=avEditTargets();
-  if(!targets.length)return;
-  if(avPresetCount()-targets.length<1){toast("プリセットは最低1つ必要です");return;}
-  targets.forEach(function(i){
-    presets[i]=null;
-    if(S.settings.avPresetSel===i)S.settings.avPresetSel=-1;
-  });
+  var i=avEditSlot;
+  if(i<0||!presets[i])return;
+  if(avPresetCount()<=1){toast("プリセットは最低1つ必要です");return;}
+  var nm=presets[i].name;
+  presets[i]=null;
+  /* 適用中のプリセットを消したら適用なしにする（現在のカーブ自体はそのまま残す） */
+  if(S.settings.avPresetSel===i)S.settings.avPresetSel=-1;
   S.settings.avPresets=presets;
-  avEditSels=[];
+  avEditSlot=avFirstPresetIndex();
   buildAvPresets(); renderAv();
   saveSettings().then(function(ok){
-    toast(ok?(targets.length>1?(targets.length+"件のプリセットを削除しました"):"プリセットを削除しました"):"保存できませんでした");
+    toast(ok?("プリセット「"+nm+"」を削除しました"):"保存できませんでした");
   });
 }
-/* プリセットの「編集」モード: 見出し右上の編集ボタンで開閉する。
-   開いている間は各行の名前がテキストボックスになり、リスト末尾に「追加」行が出て、
-   編集パネル（選択中プリセットのリセット／全リセット／削除）も出る。
+/* プリセットの「編集」モード: カーブ見出し右端の編集ボタンで開閉する。
+   開いている間は表示中ページの名前がテキストボックスになり、編集パネル
+   （追加／表示中プリセットのリセット／全リセット／削除）も出る。
    ボタンは「完了」に変わる */
 var avPresetEditing=false;
 var avResetAllArmed=false, avResetAllTimer=null;
@@ -1990,35 +2237,46 @@ function avDisarmResetAll(){
   var b=$("avPresetResetAll");
   if(b){b.textContent="すべてのプリセットをリセット"; b.classList.remove("armed");}
 }
+/* 折りたたみの開閉: 開くときは display:none（.foldOff）を外してから次フレームで
+   .open/.on を付け、0fr→1fr のアニメーションを効かせる。閉じるときはクラスを外し、
+   アニメーションが終わる頃に .foldOff を戻して完全に隠す */
+var avPanelShown=false;
+function foldSet(el,openCls,open){
+  if(!el)return;
+  if(open){
+    el.classList.remove("foldOff");
+    requestAnimationFrame(function(){requestAnimationFrame(function(){el.classList.add(openCls);});});
+  }else{
+    el.classList.remove(openCls);
+    setTimeout(function(){if(!el.classList.contains(openCls))el.classList.add("foldOff");},380);
+  }
+}
 function avUpdatePresetEditUI(){
   var btn=$("avPresetEditBtn");
   if(btn){btn.textContent=avPresetEditing?"完了":"編集"; btn.setAttribute("aria-expanded",String(!!avPresetEditing));}
   var panel=$("avPresetEditPanel");
-  if(panel)panel.classList.toggle("on",!!avPresetEditing);
-  /* 編集モードの切替に合わせて、行の名前表示（テキスト⇔テキストボックス）を組み直す。
-     renderAv はGPS更新などでも呼ばれるため、モードが変わったときだけ再構築する
-     （入力中のテキストボックスを再構築で消さないため） */
-  if(avPresetsBuiltEditing!==null&&avPresetsBuiltEditing!==!!avPresetEditing)buildAvPresets();
+  if(panel&&!!avPresetEditing!==avPanelShown){avPanelShown=!!avPresetEditing; foldSet(panel,"on",avPanelShown);}
   if(!avPresetEditing)return;
-  var targets=avEditTargets();
-  /* 「選択中のプリセットをリセット」は1件以上選択されている間だけ出す */
+  /* 「追加」は枠に空きがある間だけ出す */
+  var add=$("avPresetAdd");
+  if(add)add.style.display=avPresetCount()<AV_PRESET_MAX?"block":"none";
+  /* リセットは表示中のプリセットがある間だけ出す */
   var rs=$("avPresetResetSel");
-  if(rs){
-    rs.style.display=targets.length?"block":"none";
-    rs.textContent=targets.length>1?("選択中のプリセット（"+targets.length+"件）をリセット"):"選択中のプリセットをリセット";
-  }
-  /* 削除は選択があり、消しても最低1つ残るときだけ出す */
+  if(rs)rs.style.display=avEditSlot>=0?"block":"none";
+  /* 削除は表示中のプリセットがあり、消しても最低1つ残るときだけ出す */
   var del=$("avPresetDel");
-  if(del){
-    del.style.display=(targets.length&&avPresetCount()-targets.length>=1)?"block":"none";
-    del.textContent=targets.length>1?("選択中のプリセット（"+targets.length+"件）を削除"):"選択中のプリセットを削除";
-  }
+  if(del)del.style.display=(avEditSlot>=0&&avPresetCount()>1)?"block":"none";
   /* 「すべてのプリセットをリセット」は選択の有無にかかわらず常に出す */
 }
 function avTogglePresetEdit(){
   avPresetEditing=!avPresetEditing;
-  if(avPresetEditing)avEditSels=[]; /* 編集開始時は未選択から始める */
+  if(avPresetEditing){
+    /* 編集開始時は、適用中のプリセット（なければ最初の登録済み）を表示して始める */
+    avEditSlot=S.settings.avPresetSel;
+    if(avEditSlot<0||!avPresets()[avEditSlot])avEditSlot=avFirstPresetIndex();
+  }
   if(!avPresetEditing)avDisarmResetAll();
+  buildAvPresets();
   avUpdatePresetEditUI();
 }
 /* プリセット配列の枠 i を既定値に戻す（保存・再描画はしない内部処理）。
@@ -2035,18 +2293,18 @@ function avResetPresetData(presets,i){
     S.settings.avVols=avVols();
   }
 }
-/* 編集パネルの「選択中のプリセットをリセット」: 編集モードで選択中のプリセットすべてが対象 */
+/* 編集パネルの「このプリセットをリセット」: 表示中のプリセットが対象 */
 function avResetSelectedPreset(){
   if(!avPresetEditing)return; /* リセットは編集モードでのみ可能 */
   var presets=avPresets();
-  var targets=avEditTargets();
-  if(!targets.length)return;
-  targets.forEach(function(i){ avResetPresetData(presets,i); });
+  var i=avEditSlot;
+  if(i<0||!presets[i])return;
+  avResetPresetData(presets,i);
   S.settings.avPresets=presets;
   avDisarmResetAll();
   buildAvPresets(); buildAvPoints(); renderAv();
   saveSettings().then(function(ok){
-    toast(ok?(targets.length>1?(targets.length+"件のプリセットを推奨値にリセットしました"):"プリセットを推奨値にリセットしました"):"保存できませんでした");
+    toast(ok?"プリセットを推奨値にリセットしました":"保存できませんでした");
   });
 }
 /* すべてのプリセットを初期状態（既定の2つ＋空き枠）に戻す。誤タップ防止に2回タップで確定する */
@@ -2062,7 +2320,7 @@ function avResetAllPresets(){
   avDisarmResetAll();
   S.settings.avPresets=avDefaultPresets();
   S.settings.avPresetSel=0;
-  avEditSels=[];
+  avEditSlot=0;
   S.settings.avVols=AV_DEFAULT_PRESETS[0].vols.slice();
   S.settings.avVols=avVols();
   buildAvPresets(); buildAvPoints(); renderAv();
@@ -2132,7 +2390,7 @@ function buildAvPoints(){
   });
 }
 function avChartSVG(){
-  var W=300,H=118,padL=6,padR=6,padT=10,padB=18;
+  var W=300,H=88,padL=6,padR=6,padT=8,padB=16;
   var maxS=140;
   var cw=W-padL-padR, ch=H-padT-padB;
   function X(s){return padL+cw*s/maxS;}
@@ -2142,7 +2400,7 @@ function avChartSVG(){
   for(sv=0;sv<=maxS;sv+=2)pts.push([sv,avVolAt(sv)]);
   var line=pts.map(function(p,j){return (j?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1);}).join(" ");
   var area=line+" L"+X(maxS).toFixed(1)+" "+Y(0).toFixed(1)+" L"+X(0).toFixed(1)+" "+Y(0).toFixed(1)+" Z";
-  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="速度と音量のカーブ">';
+  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="速度ごとの音量">';
   [0,50,100].forEach(function(g){
     s+='<line class="avGrid" x1="'+padL+'" y1="'+Y(g).toFixed(1)+'" x2="'+(W-padR)+'" y2="'+Y(g).toFixed(1)+'"/>';
   });
@@ -2150,12 +2408,6 @@ function avChartSVG(){
   AV_KNOTS.forEach(function(k){
     s+='<circle class="avKnot" cx="'+X(k).toFixed(1)+'" cy="'+Y(avVolAt(k)).toFixed(1)+'" r="2.6"/>';
   });
-  if(avSpeedKmh!=null){
-    var sx=X(Math.min(maxS,avSpeedKmh));
-    s+='<line class="avNow" x1="'+sx.toFixed(1)+'" y1="'+padT+'" x2="'+sx.toFixed(1)+'" y2="'+(padT+ch)+'"/>';
-    var tv=avTargetVol();
-    if(tv!=null)s+='<circle class="avNowDot" cx="'+sx.toFixed(1)+'" cy="'+Y(tv).toFixed(1)+'" r="3.5"/>';
-  }
   [0,20,40,60,80,100,120].forEach(function(g){
     s+='<text class="avLab" x="'+X(g).toFixed(1)+'" y="'+(H-4)+'">'+g+"</text>";
   });
@@ -2170,6 +2422,15 @@ function renderAv(){
   if(linkTgl){var linkOn=S.settings.avLink!==false;linkTgl.classList.toggle("on",linkOn);linkTgl.setAttribute("aria-pressed",String(linkOn));}
   var sp=$("avSpeed");
   if(sp)sp.textContent=avSpeedKmh==null?"—":String(Math.round(avSpeedKmh));
+  /* 速度メーター（円弧）: フルスケール140 km/h に対する現在の速度の割合ぶんだけ
+     テーマカラーの弧を光らせる。dashoffset は CSS トランジションで補間されるので、
+     GPS更新のたびに弧が滑らかに伸縮して速度に追従する */
+  var gFrac=avSpeedKmh==null?0:Math.max(0,Math.min(1,avSpeedKmh/140));
+  var gOff=String(100-gFrac*100);
+  /* 割合0では dashoffset=100 でも終端に丸キャップの点が残るため、弧自体を隠す */
+  var gVis=gFrac<=0.005?"hidden":"visible";
+  var gLit=$("avGaugeLit"); if(gLit){gLit.style.strokeDashoffset=gOff; gLit.style.visibility=gVis;}
+  var gGlow=$("avGaugeGlow"); if(gGlow){gGlow.style.strokeDashoffset=gOff; gGlow.style.visibility=gVis;}
   var st=$("avGpsState"); if(st)st.textContent=avGpsMsg;
   var tv=avTargetVol();
   var tvEl=$("avTargetVol"); if(tvEl)tvEl.textContent=tv==null?"—":Math.round(tv)+" %";
@@ -2179,6 +2440,17 @@ function renderAv(){
   if(vsl){
     vsl.disabled=(tv==null);
     if(!avVolAdjusting)vsl.value=tv==null?0:Math.round(tv);
+    /* 左側のテーマカラー充填の境界（--avfill）: トラック幅に対する割合で渡す。
+       つまみの中心位置に合わせるため、値の割合をそのまま使わず、つまみ幅（46px）を
+       考慮して補正する。無効時（tv==null）は充填なし。ドラッグ中は指の値をそのまま使う */
+    var vFill="0%";
+    if(tv!=null){
+      var vEff=avVolAdjusting?(parseInt(vsl.value,10)||0):Math.round(tv);
+      var vTw=vsl.clientWidth||0, vThw=46;
+      var vFp=vTw>vThw?((vThw/2+(vTw-vThw)*vEff/100)/vTw*100):vEff;
+      vFill=vFp.toFixed(2)+"%";
+    }
+    vsl.style.setProperty("--avfill",vFill);
   }
   var vols=avVols();
   AV_KNOTS.forEach(function(k,i){
@@ -2191,14 +2463,9 @@ function renderAv(){
     var val=$("avBandVal"+i); if(val)val.textContent=vols[i]+" %";
   });
   var chart=$("avChart"); if(chart)chart.innerHTML=avChartSVG();
-  /* プリセットボタンの選択状態を現在の選択に合わせる */
-  var presets=avPresets(), sel=S.settings.avPresetSel;
-  for(var pi=0;pi<AV_PRESET_MAX;pi++){
-    var pb=$("avPresetBtn"+pi);
-    if(pb)pb.classList.toggle("sel",pi===sel&&!!presets[pi]);
-  }
-  /* 編集パネル（全リセット・削除）の表示は編集モードと選択状態に合わせる。
-     通常時（編集モード外）はパネル自体が出ない */
+  /* プリセットのページャーには触らない（ページ位置とドットは buildAvPresets と
+     スクロールの settle が管理する。GPS更新のたびに組み直すとスワイプが妨げられるため）。
+     編集パネル（追加・リセット・削除）の表示だけを編集モードと対象に合わせる */
   avUpdatePresetEditUI();
 }
 function avOnPos(pos){
@@ -2285,6 +2552,12 @@ function syncObLoc(){
   if(obLocOk){st.textContent="許可されました"; st.classList.add("ok");}
   else if(st.getAttribute("data-tried")){st.classList.remove("ok");}
   else{st.textContent="まだ許可されていません"; st.classList.remove("ok");}
+  /* 許可済みならボタン自体も「許可しました」に変えて暗くし、押せない状態にする */
+  var btn=$("obBtnLoc");
+  if(btn){
+    if(obLocOk){btn.textContent="許可しました"; btn.disabled=true; btn.style.opacity=".55";}
+    else{btn.textContent="位置情報を許可する"; btn.disabled=false; btn.style.opacity="";}
+  }
 }
 function syncObBt(){
   var st=$("obBtState"), btn=$("obBtnBt"), del=$("obBtnBtDel");
@@ -2352,7 +2625,8 @@ function wireOnboarding(){
     if(st){st.textContent="確認しています…"; st.classList.remove("ok");}
     navigator.geolocation.getCurrentPosition(function(){
       obLocOk=true;
-      if(st){st.removeAttribute("data-tried"); st.textContent="許可されました"; st.classList.add("ok");}
+      if(st)st.removeAttribute("data-tried");
+      syncObLoc();
       syncObSummary();
     },function(){
       if(st){st.setAttribute("data-tried","1"); st.textContent="許可されませんでした（端末の設定から変更できます）"; st.classList.remove("ok");}
@@ -2424,6 +2698,7 @@ function initCollapsibleSettings(){
 function wire(){
   initTabBar();
   wireOnboarding();
+  wireCrop();
   document.querySelectorAll(".dNavBtn[data-spage]").forEach(function(b){
     b.addEventListener("click",function(){openSettingsPage(b.getAttribute("data-spage"));});
   });
@@ -2448,21 +2723,35 @@ function wire(){
     saveSettings(); renderAv();
     toast(S.settings.avEnabled?"オートボリュームをオンにしました":"オートボリュームをオフにしました");
   });
-  /* 前後のポイントへの指数連動のオン・オフ。オフにすると、ポイントや走行中の
-     ボリュームを動かしても変えたポイントだけが変わり、前後は動かない */
+  /* 「前後も一緒に変える」（前後のポイントへの指数連動）のオン・オフ。オフにすると、
+     ポイントや走行中のボリュームを動かしても変えたポイントだけが変わり、前後は動かない */
   var avLinkTgl=$("tglAvLink");
   if(avLinkTgl)avLinkTgl.addEventListener("click",function(){
     S.settings.avLink=!(S.settings.avLink!==false);
     avSpreadEnd(); /* 連動の基準（ドラッグ中のアンカー）は切り替えで捨てる */
     saveSettings(); renderAv();
-    toast(S.settings.avLink?"前後のポイントへの連動をオンにしました":"前後のポイントへの連動をオフにしました");
+    toast(S.settings.avLink?"前後も一緒に変えるをオンにしました":"前後も一緒に変えるをオフにしました");
   });
-  /* プリセット見出し右上の「編集」ボタン: 編集モードの入り口。
+  /* カーブ見出し右端の「編集」ボタン: 編集モードの入り口。
      追加・名前変更・リセット・削除はこのモードに入ってからだけできる
-     （追加はリスト末尾の「追加」行、名前変更は各行のテキストボックス、
-     リセット・削除は編集パネルから選択中のプリセットに対して行う） */
+     （追加は編集パネルのボタン、名前変更は表示中ページのテキストボックス、
+     リセット・削除は編集パネルから表示中のプリセットに対して行う） */
   var avEditBtn=$("avPresetEditBtn");
   if(avEditBtn)avEditBtn.addEventListener("click",avTogglePresetEdit);
+  var avAddBtn=$("avPresetAdd");
+  if(avAddBtn)avAddBtn.addEventListener("click",avAddPreset);
+  /* プリセットのページャー: スクロールが落ち着いたら表示中のページを適用する。
+     プログラム側で寄せたスクロール（avPagerJump 中）は無視する */
+  var avPagerEl=$("avPresets");
+  if(avPagerEl)avPagerEl.addEventListener("scroll",function(){
+    /* 選択中の丸はスクロールのたびに、スクロール量に比例してドット間を
+       連続的に追従させる。プリセットの適用だけは従来どおり、
+       スクロールが落ち着いてから行う */
+    avSyncDots();
+    if(avPagerJump)return;
+    if(avPagerTimer)clearTimeout(avPagerTimer);
+    avPagerTimer=setTimeout(avPagerSettle,120);
+  },{passive:true});
   var avResetSelBtn=$("avPresetResetSel");
   if(avResetSelBtn)avResetSelBtn.addEventListener("click",avResetSelectedPreset);
   var avResetAllBtn=$("avPresetResetAll");
@@ -2501,9 +2790,17 @@ function wire(){
     S.settings.odometer=v; S.settings.odoSet=true; $("setOdo").value=v; $("odoQuickInput").value=""; saveSettings(); renderHome(); toast("走行距離を更新しました");
   });
   $("btnOdoFold").addEventListener("click",function(){
-    var body=$("odoFoldBody"), open=body.classList.toggle("open");
+    var body=$("odoFoldBody"), open=this.getAttribute("aria-expanded")!=="true";
+    foldSet(body,"open",open);
     this.classList.toggle("open",open); this.setAttribute("aria-expanded",String(open));
-    if(open){var inp=$("odoQuickInput"); if(inp)setTimeout(function(){try{inp.focus();}catch(e){}},80);}
+    if(open){var inp=$("odoQuickInput"); if(inp)setTimeout(function(){try{inp.focus();}catch(e){}},120);}
+  });
+  /* オートボリュームの「ポイントごとの調整」折りたたみ: 初期状態は開。
+     開閉はこのセッション内だけの表示状態で、設定には保存しない */
+  $("btnAvFold").addEventListener("click",function(){
+    var body=$("avFoldBody"), open=this.getAttribute("aria-expanded")!=="true";
+    foldSet(body,"open",open);
+    this.classList.toggle("open",open); this.setAttribute("aria-expanded",String(open));
   });
   $("btnIndReset").addEventListener("click",function(){
     var t=S.indicatorTarget; if(!t)return;
@@ -2609,16 +2906,18 @@ function wire(){
       navigator.clipboard.writeText(text).then(done,fallback);
     }else fallback();
   });
+  /* 車画像のアップロード: そのまま保存せず、まずトリミング専用画面を開いて
+     ヒーロー枠のサイズに合わせて位置と拡大率を調整してから切り抜いて保存する */
   $("fileHero").addEventListener("change",function(){
     var f=this.files[0]; if(!f)return;
-    readImageFile(f,function(url){S.customHero=url;kvSet("customHero",url);S.settings.hero="customHero";saveSettings();applyTheme();toast("ヒーロー画像を設定しました");});
+    openCropFile(f);
     this.value="";
   });
   $("btnWipe").addEventListener("click",function(){
     if(this.getAttribute("data-arm")){ 
       clearStore("maint");clearStore("drives");clearStore("purchases");kvSet("settings",null);kvSet("customBg",null);kvSet("customBgLight",null);kvSet("customBgDark",null);kvSet("customHero",null);
       S.maint=[];S.drives=[];S.purchases=[];S.customBg=null;S.customBgLight=null;S.customBgDark=null;S.customHero=null;
-      S.settings={carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"plain",bgLight:"plain",bgDark:"plain",hero:"car",theme:"dark",mapTheme:"dark",snapUrl:"",avEnabled:true,avLink:true,avVols:[15,22,30,37,45,52,60,72,84,92],avSmooth:true,avPresets:avDefaultPresets(),avPresetSel:0,avPresetsSeeded:true,avPresetsSeedV2:true,avPresetsSeedV3:true,onboarded:false,btDevice:null,intervals:{},indicatorBase:{},shakenDate:""};
+      S.settings={carName:"",odometer:0,odoSet:false,gpsAdd:true,autoRec:false,heroKicker:"",heroModel:"",heroBadge:"",heroYear:"",specChips:"",accent:"mono",bg:"plain",bgLight:"plain",bgDark:"plain",hero:"car",heroAspect:0,theme:"dark",mapTheme:"dark",snapUrl:"",avEnabled:true,avLink:true,avVols:[15,22,30,37,45,52,60,72,84,92],avSmooth:true,avPresets:avDefaultPresets(),avPresetSel:0,avPresetsSeeded:true,avPresetsSeedV2:true,avPresetsSeedV3:true,onboarded:false,btDevice:null,intervals:{},indicatorBase:{},shakenDate:""};
       buildSettingsUI();applyTheme();renderHome();renderMaintList();renderDriveList();drawFallbackMap();
       this.removeAttribute("data-arm");this.textContent="すべてのデータを削除";toast("削除しました");
     }else{this.setAttribute("data-arm","1");this.textContent="もう一度押すと削除します";

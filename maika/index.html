@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" class="home-tab">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -41,8 +41,14 @@
     <section class="view on" id="view-home">
       <div class="wrap">
         <div class="hero">
+          <div class="heroBlurBand" aria-hidden="true">
+            <img id="heroImgBlur" alt="" />
+          </div>
           <div class="heroPhoto">
             <img id="heroImg" alt="車両写真" />
+            <div class="heroStripBlur" id="heroStripBlur" aria-hidden="true">
+              <img id="heroImgStrip" alt="" />
+            </div>
             <div class="veil"></div>
             <button type="button" class="heroPlaceholder" id="heroPlaceholder" aria-label="車の画像をアップロード">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5"/><path d="m6.5 10.5 5.5-5.5 5.5 5.5"/><path d="M4 19.5h16"/></svg>
@@ -66,10 +72,12 @@
           <div class="odoBig"><b id="odoVal">—</b><span>km</span></div>
           <div class="odoState" id="odoState">未入力</div>
           <button class="odoFoldHead" id="btnOdoFold" aria-expanded="false"><span>手動で入力</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-          <div class="odoFoldBody" id="odoFoldBody">
-            <div class="odoInputRow">
-              <input id="odoQuickInput" type="number" inputmode="numeric" min="0" placeholder="走行距離を入力" aria-label="走行距離を手動で入力" />
-              <button class="odoUpdateBtn" id="btnOdoQuick">更新</button>
+          <div class="odoFoldBody foldOff" id="odoFoldBody">
+            <div class="foldIn">
+              <div class="odoInputRow">
+                <input id="odoQuickInput" type="number" inputmode="numeric" min="0" placeholder="走行距離を入力" aria-label="走行距離を手動で入力" />
+                <button class="odoUpdateBtn" id="btnOdoQuick">更新</button>
+              </div>
             </div>
           </div>
         </div>
@@ -128,30 +136,44 @@
     <section class="view" id="view-autovol">
       <div class="wrap">
         <div class="glass pad">
-          <div class="avLabel">現在の速度</div>
-          <div class="avSpeedBig"><b id="avSpeed">—</b><span>km/h</span></div>
+          <div class="avGaugeBox">
+            <svg id="avGauge" viewBox="0 0 220 172" role="img" aria-label="速度メーター">
+              <path class="avGaugeTrack" d="M52 162 A82 82 0 1 1 168 162"/>
+              <path class="avGaugeGlow" id="avGaugeGlow" d="M52 162 A82 82 0 1 1 168 162" pathLength="100"/>
+              <path class="avGaugeLit" id="avGaugeLit" d="M52 162 A82 82 0 1 1 168 162" pathLength="100"/>
+            </svg>
+            <div class="avGaugeCenter"><b id="avSpeed">—</b><span>km/h</span></div>
+          </div>
           <div class="avState" id="avGpsState">GPS待機中</div>
           <div class="avVolRow"><span>ボリューム</span><b id="avTargetVol">—</b></div>
           <input type="range" class="avVolSlider" id="avVolSlider" min="0" max="100" step="1" value="0" aria-label="ボリューム（現在の速度のポイントと前後のポイントに反映）" disabled />
         </div>
         <div class="glass pad">
-          <div class="toggleRow"><span>オートボリューム</span><button type="button" class="tgl" id="tglAvEnabled" aria-label="オートボリュームのオン・オフ" aria-pressed="true"></button></div>
-          <div class="toggleRow"><span>前後のポイントへの連動</span><button type="button" class="tgl" id="tglAvLink" aria-label="前後のポイントへの連動のオン・オフ" aria-pressed="true"></button></div>
-        </div>
-        <div class="glass pad">
-          <div class="secTitle" style="margin:0;">速度と音量のカーブ</div>
-          <div class="avPresetHead">
-            <span class="avPresetLabelText">プリセット</span>
+          <div class="avCurveHead">
+            <div class="secTitle" style="margin:0;">速度ごとの音量</div>
             <button type="button" class="avPresetEditBtn" id="avPresetEditBtn" aria-expanded="false" aria-controls="avPresetEditPanel">編集</button>
           </div>
-          <div class="avPresetRow" id="avPresets"></div>
-          <div class="avPresetEditPanel" id="avPresetEditPanel">
-            <button type="button" class="avPresetAction" id="avPresetResetSel">選択中のプリセットをリセット</button>
-            <button type="button" class="avPresetAction" id="avPresetResetAll">すべてのプリセットをリセット</button>
-            <button type="button" class="avPresetDel" id="avPresetDel">選択中のプリセットを削除</button>
+          <div class="avPager" id="avPresets" aria-label="プリセット（左右にスライドで切り替え）"></div>
+          <div class="avPagerDots" id="avPresetDots" aria-hidden="true"></div>
+          <div class="avPresetEditPanel foldOff" id="avPresetEditPanel">
+            <div class="foldIn">
+              <button type="button" class="avPresetAction" id="avPresetAdd">現在のカーブをプリセットに追加</button>
+              <button type="button" class="avPresetAction" id="avPresetResetSel">このプリセットをリセット</button>
+              <button type="button" class="avPresetAction" id="avPresetResetAll">すべてのプリセットをリセット</button>
+              <button type="button" class="avPresetDel" id="avPresetDel">このプリセットを削除</button>
+            </div>
           </div>
-          <div id="avChart"></div>
-          <div id="avBands"></div>
+          <button type="button" class="avFoldHead open" id="btnAvFold" aria-expanded="true" aria-controls="avFoldBody"><span>ポイントごとの調整</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+          <div class="avFoldBody open" id="avFoldBody">
+            <div class="foldIn">
+              <div id="avChart"></div>
+              <div id="avBands"></div>
+              <div class="avFoldToggles">
+                <div class="toggleRow"><span>オートボリューム</span><button type="button" class="tgl" id="tglAvEnabled" aria-label="オートボリュームのオン・オフ" aria-pressed="true"></button></div>
+                <div class="toggleRow"><span>前後も一緒に変える</span><button type="button" class="tgl" id="tglAvLink" aria-label="前後も一緒に変えるのオン・オフ" aria-pressed="true"></button></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -184,12 +206,13 @@
           <div class="glass ssec">
             <h3>ヒーロー画像</h3>
             <button class="upBtn" id="btnHeroUpload">画像をアップロード</button>
+            <button class="upBtn" id="btnHeroAdjust" style="display:none;">画像の位置を調整</button>
             <div class="field"><label>AI画像生成プロンプト</label><textarea id="aiPromptText">この車の画像をもとに、マイカー管理アプリで使用する、かっこいい車の画像を生成して欲しい。斜め前からの角度で、背景は無機質の黒いテーマ。ディテールは任せる。サイズは3:2。</textarea></div>
             <div class="field"><label>カスタム指示（任意）</label><input id="aiPromptCustom" type="text" placeholder="例）ホイールの色を黒に変えて" /></div>
             <div class="recBtns"><button class="btn primary" id="btnCopyPrompt" style="flex:1;">プロンプトをコピー</button></div>
           </div>
           <div class="glass ssec">
-            <h3>インジケーター色</h3>
+            <h3>テーマカラー</h3>
             <div class="swatches" id="accentSwatches"></div>
           </div>
           <div class="glass ssec">
@@ -419,6 +442,24 @@
       </div>
       <button type="button" class="obNext" id="obNext">次へ</button>
     </div>
+  </div>
+</div>
+
+<!-- 車画像のトリミング専用画面: アップロード時に開き、ヒーロー枠のサイズに合わせて
+     位置と拡大率を調整してから切り抜いて保存する。設定の「画像の位置を調整」からも開ける -->
+<div id="cropScreen" role="dialog" aria-modal="true" aria-label="車の画像の調整">
+  <div class="cropTop">
+    <button type="button" class="cropCancel" id="cropCancel">キャンセル</button>
+    <div class="cropTitle">画像の調整</div>
+    <button type="button" class="cropDone" id="cropDone">決定</button>
+  </div>
+  <div class="cropStage">
+    <div id="cropFrame">
+      <img id="cropImg" alt="調整中の車の画像" draggable="false" />
+      <div class="cropFrameLine"></div>
+    </div>
+    <p class="cropHint">枠がホーム画面での表示範囲です。ドラッグで位置を動かし、ピンチで拡大・縮小できます。</p>
+    <div class="cropZoomRow"><span>拡大</span><input type="range" id="cropZoom" min="100" max="300" step="1" value="100" aria-label="拡大率" /></div>
   </div>
 </div>
 

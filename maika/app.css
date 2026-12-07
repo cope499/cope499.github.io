@@ -19,6 +19,9 @@
   --plain-bg:#000000;
   --plain-hero:#000000;
   --push:0px;
+  /* 表示領域の高さ: 既定は 100dvh、読み込み後に JS が window.innerHeight の
+     実測値（px）で上書きする。.view の高さに使い、表示領域ぴったりに収める */
+  --appH:100dvh;
   --cr:52px;
   --crr:0px; /* 現在の角丸半径: 開き具合に比例して --push と同じフレームで更新される */
   color-scheme:dark;
@@ -92,7 +95,7 @@ html:not([data-theme="light"]) #app::after{opacity:var(--edge,0);
 /* ドロワーのドラッグ中はメイン画面・背景・タブバーの遷移を止めて指に追従させる */
 html.ddrag #app,html.ddrag #bg,html.ddrag #bgShade,html.ddrag #tabbar,html.ddrag .fab,html.ddrag #menuBtn{transition:none !important;}
 #views{flex:1; position:relative; overflow:hidden;}
-.view{position:fixed; inset:0; height:100lvh; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; padding:calc(68px + env(safe-area-inset-top)) 12px calc(80px + env(safe-area-inset-bottom)); display:none; -webkit-overflow-scrolling:touch; scrollbar-width:none; -ms-overflow-style:none;}
+.view{position:fixed; inset:0; height:var(--appH); overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; padding:calc(68px + env(safe-area-inset-top)) 12px calc(80px + env(safe-area-inset-bottom)); display:none; -webkit-overflow-scrolling:touch; scrollbar-width:none; -ms-overflow-style:none;}
 .view::-webkit-scrollbar{display:none; width:0; height:0;}
 .view.on{display:block;}
 /* 縦スクロールは許可し、自然な縦レイアウトにする。横方向のはみ出しは全ビューで出さない */
@@ -115,8 +118,41 @@ html.ddrag #app,html.ddrag #bg,html.ddrag #bgShade,html.ddrag #tabbar,html.ddrag
 
 /* ---------- hero (旧レイアウト: 写真＋下帯の2段構成) ---------- */
 .hero{position:relative; overflow:hidden; background:#000000; display:flex; flex-direction:column; flex:none;}
-.heroPhoto{position:relative; flex:none; height:clamp(136px,23.5dvh,206px); overflow:hidden; background:#000000;}
-.heroPhoto img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+/* 車の画像（ヒーロー）は画面幅いっぱいに広げ、左右に余白を持たせない:
+   .view の左右パディング（12px）と .wrap の最大幅によるセンタリングを打ち消し、
+   画面の端から端まで届かせる。.wrap > * の max-width:100% が効くと幅が .wrap の
+   内寸に丸められ、左端は合うのに右側だけ余白が残るため、ここでは max-width を外す */
+#view-home .hero{width:100vw; width:100dvw; max-width:none; margin-left:calc(50% - 50vw); margin-left:calc(50% - 50dvw); margin-right:calc(50% - 50vw); margin-right:calc(50% - 50dvw);
+  /* 上方向も画面端まで広げる: .view の上パディング（68px＋セーフエリア）ぶんを
+     マイナスマージンで打ち消し、ヒーローの上端を画面の上端に一致させる。
+     その打ち消した帯（画像の外側の上部）にだけ、ぼかし帯（.heroBlurBand）を置く */
+  margin-top:calc(-68px - env(safe-area-inset-top));}
+/* 画像未設定時は帯も上への広げも無し（従来の配置に戻す） */
+#view-home .hero.nohero{margin-top:0;}
+.hero.nohero .heroBlurBand{display:none;}
+/* 車画像の表示枠は画像の比率に合わせる（JS の layoutHero が枠の縦横比を決める。
+   JS が動く前は1対1で仮置きする）:
+   ・横長の画像は枠も横長になり、左右を切り取らず全体が画面内に収まる
+   ・細長い画像は枠の高さを幅の1.45倍で頭打ちにし、下部の最大で正方形ぶんを
+     シャープに表示して、それより上の帯は同じ画像のぼかしで埋める
+     （.heroStripBlur。帯の下端はマスクでシャープな部分へ溶かす） */
+.heroPhoto{position:relative; flex:none; aspect-ratio:1/1; height:auto; overflow:hidden; background:#000000;}
+.heroPhoto img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:bottom center;}
+/* 細長い画像専用の上部ぼかし帯: 枠いっぱいに広げた同じ画像をぼかし、
+   マスクで上部だけを残す。シャープな画像本体（下層）の上に重なるのは
+   この帯の範囲だけで、帯の下端は透明へ溶けてシャープな部分に繋がる */
+.heroStripBlur{position:absolute; inset:0; overflow:hidden; pointer-events:none; display:none;}
+.heroStripBlur img{filter:blur(16px) saturate(1.15);}
+/* 上部のぼかし帯: 車の画像自体にはぼかしを入れない。ぼかすのは画像の外側の
+   上部だけ——画像の上端から画面の上端までの帯（.view の上パディングぶん）に、
+   同じ画像の上部をぼかしたコピーを敷く。帯の下端は画像の上端に接し、上へ
+   向けてマスクで溶かすので、画像の上端が画面の上で唐突に切れる違和感が消える。
+   帯は画像の外にしか存在せず、画像本体は全面シャープなまま。
+   ぼかしの縁が見えないよう少し拡大してからぼかす */
+.heroBlurBand{position:relative; flex:none; height:calc(68px + env(safe-area-inset-top)); overflow:hidden; background:#000000;}
+.heroBlurBand img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:top center; filter:blur(22px) saturate(1.15); transform:scale(1.18);
+  -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 55%,#000 100%);
+  mask-image:linear-gradient(180deg,transparent 0%,#000 55%,#000 100%); pointer-events:none;}
 /* 車画像（ヒーロー）はアップロードのみ: 未設定時は画像の代わりにプレースホルダを出し、
    タップでそのままアップロードを選べるようにする。地色は無地ヒーローと同じ変数でテーマ連動 */
 .heroPhoto.nohero{background:var(--plain-hero);}
@@ -136,7 +172,7 @@ html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow
 .heroKicker{font-size:11px; font-weight:700; letter-spacing:.38em; color:rgba(255,255,255,.92); text-shadow:0 1px 5px rgba(0,0,0,.55);}
 .heroModel{font-family:"Exo",-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif; font-size:31px; font-weight:300; letter-spacing:.14em; line-height:1.04; color:#fff; text-shadow:0 1px 8px rgba(0,0,0,.55); margin-top:2px;}
 .heroBand{position:relative; flex:none; background:#000000; padding:11px 16px 12px; color:#fff;}
-.heroBand::before{content:""; position:absolute; left:22px; right:22px; top:0; height:2.5px; border-radius:99px; background:#e63329; box-shadow:0 0 8px rgba(230,51,41,.55);}
+.heroBand::before{content:""; position:absolute; left:22px; right:22px; top:0; height:2.5px; border-radius:99px; background:var(--accent); box-shadow:0 0 8px color-mix(in srgb,var(--accent) 55%,transparent);}
 .heroBandTitle{display:flex; align-items:baseline; gap:9px; flex-wrap:wrap;}
 .heroBandTitle b{font-size:20px; font-weight:800; letter-spacing:.01em;}
 .heroBandTitle span{font-size:14px; color:rgba(255,255,255,.62); font-variant-numeric:tabular-nums;}
@@ -157,10 +193,16 @@ html[data-theme="light"] .heroPhoto.nohero .heroModel{color:#1a1b21; text-shadow
 .odoUpdateBtn:active{opacity:.82;}
 .odoFoldHead{display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:12px; padding:12px 2px 2px; border-top:1px solid var(--hair); background:transparent; font-size:13.5px; font-weight:800; text-align:left;}
 .odoFoldHead svg{width:18px; height:18px; flex:none; color:var(--ink2); transition:transform .28s cubic-bezier(.32,.72,.24,1);}
-.odoFoldHead.open svg{transform:rotate(180deg);}
-.odoFoldBody{display:none;}
-.odoFoldBody.open{display:block;}
-@media (prefers-reduced-motion: reduce){ .odoFoldHead svg{transition:none;} }
+.odoFoldHead.open svg{transform:rotate(180deg); color:var(--accent);}
+/* 折りたたみはドロワーのセクション（.dsecBody）と同じ grid-template-rows 方式で
+   高さと透明度をアニメーションさせる。内側は .foldIn で包み、はみ出しを切り取る */
+.odoFoldBody{display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),opacity .22s ease,visibility 0s linear .34s;}
+/* 完全に閉じている間は display:none に落とす（foldSet が開閉アニメーションの前後で付け外しする）。
+   opacity 0 のまま DOM に残すと、閉じた中身が「見えない操作要素」として残ってしまうため */
+.foldOff{display:none !important;}
+.odoFoldBody.open{grid-template-rows:1fr; opacity:1; visibility:visible; transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),opacity .22s ease,visibility 0s;}
+.odoFoldBody > .foldIn{overflow:hidden; min-height:0; min-width:0;}
+@media (prefers-reduced-motion: reduce){ .odoFoldHead svg,.odoFoldBody{transition:none;} }
 
 /* ---------- gauges: all items, 2-column ring grid ---------- */
 .gaugeBox{padding:13px 12px 4px; --gauge:clamp(84px,27vw,118px);}
@@ -301,25 +343,37 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 .recNote.on{display:block;}
 
 /* ---------- オートボリューム（速度連動音量） ---------- */
-.avLabel{font-size:15px; font-weight:800; letter-spacing:.01em;}
-.avSpeedBig{display:flex; align-items:baseline; gap:7px; margin-top:8px;}
-.avSpeedBig b{font-size:46px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:.01em; line-height:1;}
-.avSpeedBig span{font-size:15px; color:var(--ink2); font-weight:600;}
-.avState{font-size:12.5px; color:var(--ink2); margin-top:6px; min-height:15px;}
-.avVolRow{display:flex; align-items:baseline; justify-content:space-between; margin-top:15px; font-size:13.5px; font-weight:700;}
+/* このタブには上部の浮動ボタンが無いので、.view 既定の上余白（68px）は空きすぎる。
+   ステータスバー分（safe-area）＋少しだけに詰める。あわせて、折りたたみを閉じた
+   状態では画面がスクロールしないよう、カードの上下余白も少し詰める（高さの
+   調整はゲージ／グラフ側の指定と合わせて行う） */
+#view-autovol{padding-top:calc(16px + env(safe-area-inset-top)); padding-bottom:max(78px, calc(58px + env(safe-area-inset-bottom)));}
+#view-autovol .pad{padding-top:15px; padding-bottom:15px;}
+/* 速度メーター: 円弧のうち速度の割合ぶんだけがテーマカラー（--accent）で光る。
+   数字ラベルは弧には付けず、中央に速度の数字だけを中央揃えで置く。
+   光る範囲は stroke-dashoffset を JS が書き換え、CSS トランジションで滑らかに追従する */
+.avGaugeBox{position:relative; width:min(248px,74vw,calc(var(--appH) * .295)); margin:4px auto 0;}
+.avGaugeBox svg{display:block; width:100%; height:auto;}
+.avGaugeTrack{fill:none; stroke:var(--ink3); stroke-width:11; stroke-linecap:round; opacity:.5;}
+.avGaugeGlow{fill:none; stroke:var(--accent); stroke-width:19; stroke-linecap:round; opacity:.26; stroke-dasharray:100; stroke-dashoffset:100; transition:stroke-dashoffset .5s cubic-bezier(.32,.72,.24,1);}
+.avGaugeLit{fill:none; stroke:var(--accent); stroke-width:11; stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:100; transition:stroke-dashoffset .5s cubic-bezier(.32,.72,.24,1); filter:drop-shadow(0 0 5px color-mix(in srgb,var(--accent) 65%,transparent));}
+.avGaugeCenter{position:absolute; left:0; right:0; top:60%; transform:translateY(-50%); text-align:center; pointer-events:none;}
+.avGaugeCenter b{display:block; font-size:56px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:.01em; line-height:1;}
+.avGaugeCenter span{display:block; font-size:13px; color:var(--ink2); font-weight:600; margin-top:4px;}
+.avState{font-size:12.5px; color:var(--ink2); margin-top:6px; min-height:15px; text-align:center;}
+@media (prefers-reduced-motion: reduce){ .avGaugeLit,.avGaugeGlow{transition:none;} }
+.avVolRow{display:flex; align-items:baseline; justify-content:space-between; margin-top:10px; font-size:13.5px; font-weight:700;}
 .avVolRow b{font-size:17px; font-weight:800; font-variant-numeric:tabular-nums;}
 /* ボリュームバーはこのスライダーだけ: 速度に応じて自動で動き、指で動かすと
    現在の速度に対応する速度ポイントの音量を直接書き換えてその値に強制する */
-.avVolSlider{display:block; width:100%; height:34px; accent-color:var(--accent); margin:6px 0 0;}
+.avVolSlider{display:block; width:100%; height:40px; accent-color:var(--accent); margin:6px 0 0;}
 .avVolSlider:disabled{opacity:.35;}
-#avChart{margin-top:12px;}
+#avChart{margin-top:10px;}
 #avChart svg{display:block; width:100%; height:auto;}
 .avCurve{fill:none; stroke:var(--accent); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round;}
 .avKnot{fill:var(--accent);}
 .avArea{fill:var(--accent); opacity:.14;}
 .avGrid{stroke:var(--hair); stroke-width:1;}
-.avNow{stroke:var(--danger); stroke-width:1.5; stroke-dasharray:4 3;}
-.avNowDot{fill:var(--danger);}
 .avLab{font-size:9.5px; fill:var(--ink2); text-anchor:middle; font-variant-numeric:tabular-nums;}
 .avBandRow{display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--hair);}
 .avBandRow:last-child{border-bottom:0;}
@@ -327,55 +381,83 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 .avBandRow.cur .avBandLabel{color:var(--accent);}
 .avBandRow input[type="range"]{flex:1; min-width:0; height:30px; accent-color:var(--accent); margin:0;}
 .avBandVal{width:46px; flex:none; text-align:right; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums;}
-/* プリセット選択: iOS設定風のグループリスト（角丸の面＋行区切りのヘアライン）。
-   行をタップで適用し、適用中の行は右端にチェックマークを出す（ドロップダウンは使わない）。
-   登録済みのプリセットだけを行に出し、空き枠の行は出さない。
-   編集モードでは各行の名前表示がそのままテキストボックスになり、その場で変更できる。
-   編集モードでは各行の左端に丸いチェックが出て、行タップで選択／解除を切り替える
-   （複数選択可）。選択中の行はチェックがピンクで塗られ、行の枠もピンクになる。
-   編集モードではリスト末尾に「追加」行が出る
-   （タップで現在のカーブを新しいプリセットとして追加。合計5つまで）。
-   リセット・削除は編集パネル側のボタンから、選択中のプリセット（複数可）に対して行う */
-.avPresetLabel{font-size:13px; font-weight:400; color:var(--ink2); margin:16px 16px 0;}
-/* プリセット見出し行: 左にラベル、右上に「編集」ボタン（iOS設定風の青テキストボタン）。
-   編集を押すと下に編集パネルが開き、選択中のプリセットへのリセット・削除ができる。閉じている間はパネルを出さない */
-.avPresetHead{display:flex; align-items:center; justify-content:space-between; gap:12px; margin:16px 0 0; min-height:32px;}
-.avPresetHead .avPresetLabelText{font-size:13px; font-weight:400; color:var(--ink2); margin-left:16px;}
-.avPresetEditBtn{flex:none; font-size:15px; font-weight:400; color:#0a84ff; padding:4px 2px 4px 14px; min-height:32px; line-height:1.2;}
+/* プリセットのカーブグラフと、ポイントごとの音量スライダー（細かなパラメータ調整）は
+   折りたたみの内側に置く。初期状態は開いておき、不要なときは見出しタップで畳める */
+.avFoldHead{display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:10px; padding:10px 2px 2px; border-top:1px solid var(--hair); background:transparent; font-size:13.5px; font-weight:800; text-align:left;}
+.avFoldHead svg{width:18px; height:18px; flex:none; color:var(--ink2); transition:transform .28s cubic-bezier(.32,.72,.24,1);}
+.avFoldHead.open svg{transform:rotate(180deg); color:var(--accent);}
+.avFoldBody{display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),opacity .22s ease,visibility 0s linear .34s;}
+.avFoldBody.open{grid-template-rows:1fr; opacity:1; visibility:visible; transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),opacity .22s ease,visibility 0s;}
+.avFoldBody > .foldIn{overflow:hidden; min-height:0; min-width:0;}
+/* トグル類（オートボリューム／前後も一緒に変える）も折りたたみの中に入れる:
+   ポイント調整の下に区切り線を引いて並べ、閉じている間は画面に出さない */
+.avFoldToggles{margin-top:8px; padding-top:4px; border-top:1px solid var(--hair);}
+@media (prefers-reduced-motion: reduce){ .avFoldHead svg,.avFoldBody,.avPresetEditPanel{transition:none;} }
+/* プリセット選択: 左右スワイプのページャー。1つのプリセットだけが見える状態で、
+   横にスライドすると次のプリセットに切り替わり、そのカーブがそのまま適用される。
+   見えているものが選択中なので、チェックマーク類は置かない。下のドットが現在位置を示す。
+   登録済みのプリセットだけをページに出し、空き枠のページは出さない。
+   「編集」はカーブ見出しと同じ行の右端に置く。編集モードでは表示中のページの名前が
+   テキストボックスになり、その場で変更できる。追加・リセット・削除は編集パネルから
+   表示中のプリセットに対して行う */
+.avCurveHead{display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:32px;}
+.avPresetEditBtn{flex:none; font-size:15px; font-weight:400; color:var(--accent); padding:4px 2px 4px 14px; min-height:32px; line-height:1.2;}
 .avPresetEditBtn:active{opacity:.5;}
-.avPresetRow{margin-top:7px; border:1px solid var(--hair); border-radius:12px; overflow:hidden;}
-.avPresetEditPanel{display:none; margin-top:14px;}
-.avPresetEditPanel.on{display:block;}
-.avPresetAction{display:block; width:100%; margin-top:10px; min-height:50px; border-radius:12px; background:var(--glass2); border:1px solid var(--hair); color:var(--ink); font-size:16px; font-weight:400; text-align:center; padding:10px 16px;}
+/* ページャー自体には枠も地色も持たせない: ボディの地の上にそのまま置く（ペタ置き）。
+   ただし横幅だけは .view の左右パディングと .wrap の最大幅を打ち消して画面幅
+   いっぱいに広げる（ヒーロー画像と同じ打ち消し方）。スライド中、端へ向かう
+   カードは画面の端までそのまま描かれ、途中で切れたり余白に阻まれたりしない。
+   カード自体はページャーの内寸より短く（左右パディングぶん＝約84%）、
+   落ち着いた位置では前後のカードが両端に少しのぞく */
+.avPager{display:flex; gap:10px; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; margin-top:6px; padding:12px 8%; scrollbar-width:none; -ms-overflow-style:none; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+  width:100vw; width:100dvw; max-width:none;
+  margin-left:calc(50% - 50vw); margin-left:calc(50% - 50dvw);
+  margin-right:calc(50% - 50vw); margin-right:calc(50% - 50dvw);}
+.avPager::-webkit-scrollbar{display:none; width:0; height:0;}
+/* ページャー内側の要素（.avPage や名前 span）にも pan-x を効かせる:
+   #app * の pan-y だけだと、タッチ対象が内側要素のときにブラウザが横パンを
+   許可せず、横スワイプがページャーまで届かずプリセットが切り替わらない */
+#view-autovol .avPager,#view-autovol .avPager *{touch-action:pan-x pan-y;}
+/* プリセットカード: 枠線は付けず、ベタ塗りのフラットな面だけで示す。
+   幅はページャーの内寸いっぱい＝画面幅の約84%で、画面幅より短い。
+   面の色は新規の色を作らず、この画面で既に使われている色から取る:
+   ダークは速度ゲージのトラックと同じグレー（#3a3a3f）、ライトはゲージの
+   トラック／未充填スライダーと同じグレー（#d9d9de）。テーマカラー（--accent）は
+   くどくなるのでカードには使わない（上端の短い線も同系のグレーに揃える）。
+   影は地からわずかに離すための控えめなドロップシャドウだけに留める */
+.avPage{flex:0 0 100%; min-width:0; scroll-snap-align:center; scroll-snap-stop:always; min-height:88px; display:flex; align-items:center; justify-content:center; padding:24px 18px; position:relative; border-radius:16px; border:0;
+  background:#3a3a3f;
+  box-shadow:0 2px 8px rgba(0,0,0,.30);}
+html[data-theme="light"] .avPage{background:#d9d9de; box-shadow:0 2px 8px rgba(31,36,52,.13);}
+.avPage::before{content:""; position:absolute; top:11px; left:50%; transform:translateX(-50%); width:26px; height:3px; border-radius:99px; background:var(--ink3); pointer-events:none;}
+.avPage .pName{font-size:18px; font-weight:500; letter-spacing:.03em; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+/* 編集モードでは表示中ページの名前そのものがテキストボックスになる（iOSのテキストフィールド風の枠＋地色） */
+.avPage .pNameInput{flex:1; min-width:0; max-width:340px; background:var(--field); border:1px solid var(--stroke); border-radius:8px; padding:7px 10px; font-size:16px; color:var(--ink); outline:none; text-align:center;}
+.avPage .pNameInput:focus{border-color:var(--accent);}
+.avPagerDots{position:relative; display:flex; align-items:center; justify-content:center; gap:6px; margin-top:8px; min-height:6px;}
+/* 重なり順は「ボディの地 → 赤い円盤 → グレーの下地」の3層で統一する。
+   各グレードットは円形の窓（覗き穴）として描く: 地色の面に丸い穴が開いていて、
+   穴の内側にだけ下の層が見える、という構造を overflow:hidden の円で作る。
+   窓の地はグレーの下地（--ink3）。その内側を赤い円盤（.avDotIn）が滑る。
+   赤い円盤は窓の円で切り取られるので、穴の外＝ドット列の外や隣のドットに
+   はみ出して見えることは構造的にない。落ち着いた位置では円盤が窓いっぱいに
+   重なり、そのドットだけが赤く見える。スライド中は円盤が隣の窓へ移るにつれ、
+   両方の窓の内側に赤が分かれて見え、窓と窓の間の地には赤は現れない */
+.avPagerDots i{position:relative; flex:none; width:6px; height:6px; border-radius:50%; background:var(--ink3); overflow:hidden;}
+/* 赤い円盤: 各窓の中に1枚ずつ置き、スクロール量から決まる円盤の絶対位置を
+   窓ごとの相対位置に直して JS が transform で動かす（avSyncDots）。
+   CSS の transition は付けない: スクロールイベントから直接駆動し、
+   スライドし始めた瞬間から指の動きに追従させる */
+.avDotIn{position:absolute; left:0; top:0; width:6px; height:6px; border-radius:50%; background:var(--accent); pointer-events:none; will-change:transform;}
+/* 編集パネルも折りたたみと同じ grid 方式で開閉をアニメーションさせる */
+.avPresetEditPanel{display:grid; grid-template-rows:0fr; opacity:0; visibility:hidden; transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),opacity .22s ease,visibility 0s linear .34s;}
+.avPresetEditPanel.on{grid-template-rows:1fr; opacity:1; visibility:visible; transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),opacity .22s ease,visibility 0s;}
+.avPresetEditPanel > .foldIn{overflow:hidden; min-height:0; min-width:0;}
+.avPresetAction{display:block; width:100%; margin-top:10px; min-height:56px; border-radius:12px; background:var(--glass2); border:1px solid var(--hair); color:var(--ink); font-size:16px; font-weight:400; text-align:center; padding:12px 16px;}
 .avPresetAction:active{background:var(--hair);}
 .avPresetAction.armed{color:var(--danger); font-weight:600;}
-.avPresetBtn{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:50px; padding:10px 16px; font-size:16px; font-weight:400; text-align:left; background:var(--glass2); cursor:pointer;}
-.avPresetBtn:active{background:var(--hair);}
-.avPresetBtn + .avPresetBtn::before,.avPresetAddBtn::before{content:""; position:absolute; top:0; left:16px; right:0; height:1px; background:var(--hair);}
-.avPresetBtn .pName{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.avPresetBtn .pCheck{flex:none; width:20px; height:20px; color:#0a84ff; opacity:0;}
-.avPresetBtn.sel .pCheck{opacity:1;}
-/* 編集モードで各行の左端に出る丸いチェック: 未選択はグレーの輪だけ、
-   選択中はピンクで塗って白いチェックを出し、行の枠もピンクにする（複数選択可） */
-.avPresetBtn .pEditCheck{flex:none; width:26px; height:26px; border-radius:50%; border:2px solid var(--ink3); display:flex; align-items:center; justify-content:center; color:#fff; transition:background .15s ease,border-color .15s ease;}
-.avPresetBtn .pEditCheck svg{opacity:0; transform:scale(.55); transition:opacity .15s ease,transform .15s ease;}
-/* 選択中であることの表示は、左の丸チェックがピンクになることのみ（行に枠・ボーダーは付けない） */
-.avPresetBtn.esel .pEditCheck{background:#ff2d55; border-color:#ff2d55;}
-.avPresetBtn.esel .pEditCheck svg{opacity:1; transform:scale(1);}
-@media (prefers-reduced-motion: reduce){
-  .avPresetBtn .pEditCheck,.avPresetBtn .pEditCheck svg{transition:none;}
-}
-/* 編集モードのときだけリスト末尾に出る「追加」行: タップで現在のカーブを新規プリセットにする */
-.avPresetAddBtn{position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:50px; padding:10px 16px; font-size:16px; font-weight:400; text-align:left; background:var(--glass2); color:#0a84ff; cursor:pointer;}
-.avPresetAddBtn:active{background:var(--hair);}
-.avPresetAddBtn svg{width:20px; height:20px; flex:none;}
-.avPresetAddBtn .pName{flex:1; min-width:0;}
-/* 編集モードではプリセット名の表示そのものがテキストボックスになる: 行の中に直接入力欄を出し、
-   その場で書き換えられるようにする（iOSのテキストフィールド風の枠＋地色） */
-.avPresetBtn .pNameInput{flex:1; min-width:0; background:var(--field); border:1px solid var(--stroke); border-radius:8px; padding:7px 10px; font-size:16px; color:var(--ink); outline:none;}
-.avPresetBtn .pNameInput:focus{border-color:#ff2d55;}
 /* 削除はiOS風のデストラクティブ行（赤文字・面あり）として編集パネル内に独立させる */
-.avPresetDel{display:block; width:100%; margin-top:10px; min-height:50px; border-radius:12px; background:var(--glass2); border:1px solid var(--hair); color:var(--danger); font-size:16px; font-weight:400; text-align:center; padding:10px 16px;}
+.avPresetDel{display:block; width:100%; margin-top:10px; min-height:56px; border-radius:12px; background:var(--glass2); border:1px solid var(--hair); color:var(--danger); font-size:16px; font-weight:400; text-align:center; padding:12px 16px;}
 .avPresetDel:active{background:var(--hair);}
 /* オートボリューム画面のスライダーはiOS風: 細いトラック＋白い大きなつまみ（影付き）。
    トラックの色はテーマ共通のグレー、つまみは白で両テーマともiOSと同じ見た目にする */
@@ -384,8 +466,26 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 #view-autovol input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none; appearance:none; width:28px; height:28px; border-radius:50%; background:#fff; border:0; box-shadow:0 3px 8px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.08); margin-top:-12px;}
 #view-autovol input[type="range"]::-moz-range-track{height:4px; border-radius:99px; background:rgba(142,142,147,.45);}
 #view-autovol input[type="range"]::-moz-range-thumb{width:28px; height:28px; border-radius:50%; background:#fff; border:0; box-shadow:0 3px 8px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.08);}
-/* オートボリュームのトグルはiOSスイッチと同じ緑にする（この画面のトグルだけに効かせる） */
-#tglAvEnabled.on,#tglAvLink.on{background:#34c759;}
+/* メインのボリュームバーだけは専用の造形にする: やや細めのピル型トラックの中に、
+   白い丸を少しだけ横長にした楕円のつまみ（前回より一回り大きく）を収める。
+   数字や目盛りは入れない。つまみの左側はテーマカラー（--accent）で埋める:
+   WebKit はトラックのグラデーション（境界位置は JS が --avfill に渡す割合）、
+   Firefox は ::-moz-range-progress で描く。
+   ライトモードでは色を反転させ、トラックを濃いグレー、つまみを黒にする
+   （左側のテーマカラー充填は両モード共通） */
+#view-autovol input[type="range"].avVolSlider::-webkit-slider-runnable-track{height:22px; background:linear-gradient(90deg,var(--accent) 0 var(--avfill,0%),rgba(142,142,147,.55) var(--avfill,0%) 100%);}
+#view-autovol input[type="range"].avVolSlider::-webkit-slider-thumb{width:46px; height:26px; border-radius:99px; margin-top:-2px;}
+#view-autovol input[type="range"].avVolSlider::-moz-range-track{height:22px; background:rgba(142,142,147,.55);}
+#view-autovol input[type="range"].avVolSlider::-moz-range-progress{height:22px; border-radius:99px; background:var(--accent);}
+#view-autovol input[type="range"].avVolSlider::-moz-range-thumb{width:46px; height:26px; border-radius:99px;}
+html[data-theme="light"] #view-autovol input[type="range"].avVolSlider::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--accent) 0 var(--avfill,0%),rgba(60,60,67,.42) var(--avfill,0%) 100%);}
+html[data-theme="light"] #view-autovol input[type="range"].avVolSlider::-webkit-slider-thumb{background:#17181c; box-shadow:0 2px 6px rgba(0,0,0,.30),0 0 0 .5px rgba(0,0,0,.10);}
+html[data-theme="light"] #view-autovol input[type="range"].avVolSlider::-moz-range-track{background:rgba(60,60,67,.42);}
+html[data-theme="light"] #view-autovol input[type="range"].avVolSlider::-moz-range-thumb{background:#17181c; box-shadow:0 2px 6px rgba(0,0,0,.30),0 0 0 .5px rgba(0,0,0,.10);}
+/* トグルのオン色はテーマカラー（--accent）に統一する: オートボリュームタブの2つと
+   初期設定スライドのトグルも、汎用の .tgl.on（= var(--accent)）のままにする。
+   テーマカラーは設定の「テーマカラー」で変更でき、速度メーターの光・車画像下の
+   ラインなどと色が揃う */
 
 
 /* ---------- 初期設定スライド（初回起動／設定から開き直し） ----------
@@ -426,8 +526,34 @@ html[data-theme="light"] #distSeg button.sel:active{background:#000; color:#fff;
 .obNext{flex:none; min-width:104px; min-height:46px; padding:0 24px; border-radius:999px; background:var(--ink); color:var(--onink); font-size:14.5px; font-weight:800;}
 .obNext:active{opacity:.82;}
 @media (prefers-reduced-motion: reduce){
-  .obTrack,.obProg i,.obDots button{transition:none;}
+  .obTrack,.obProg i,.obDots button,.avDotIn{transition:none;}
 }
+
+/* ---------- 車画像のトリミング画面（専用画面） ----------
+   アップロードした車画像を、ヒーロー表示と同じ枠の比率に合わせて
+   切り抜くための専用画面。枠の比率は画像の比率に合わせ（横長はそのまま、
+   細長い画像は高さ幅の1.45倍で頭打ち）、枠の中で画像をドラッグで動かし、
+   ピンチ／スライダーで拡大縮小して、「決定」で見えている範囲だけを
+   枠の比率のまま切り抜いて保存する */
+#cropScreen{position:fixed; inset:0; height:100lvh; z-index:70; background:var(--plain-bg); color:var(--ink); display:none; flex-direction:column;}
+#cropScreen.on{display:flex;}
+.cropTop{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:calc(14px + env(safe-area-inset-top)) 18px 12px;}
+.cropTitle{font-size:16px; font-weight:800; letter-spacing:.01em;}
+.cropCancel{font-size:14.5px; font-weight:600; color:var(--ink2); padding:0 4px; min-width:64px; text-align:left;}
+.cropCancel:active{color:var(--ink);}
+.cropDone{flex:none; min-width:76px; min-height:40px; padding:0 20px; border-radius:999px; background:var(--ink); color:var(--onink); font-size:14.5px; font-weight:800;}
+.cropDone:active{opacity:.82;}
+.cropStage{flex:1; display:flex; flex-direction:column; justify-content:center; padding:0 0 calc(20px + env(safe-area-inset-bottom));}
+/* 枠の比率は JS が画像に合わせて決める（--cropA と inline の aspect-ratio）。
+   幅は高さ上限（68dvh）×比率で抑え、見出し・ヒント・拡大スライダーが
+   画面外へ押し出されないようにする */
+#cropFrame{position:relative; width:min(100%,calc(68dvh * var(--cropA,1))); aspect-ratio:1/1; height:auto; margin:0 auto; overflow:hidden; background:#000; flex:none; touch-action:none;}
+#cropImg{position:absolute; left:0; top:0; max-width:none; transform-origin:0 0; -webkit-user-drag:none; user-select:none; pointer-events:none;}
+.cropFrameLine{position:absolute; inset:0; border-top:1px solid rgba(255,255,255,.35); border-bottom:1px solid rgba(255,255,255,.35); pointer-events:none;}
+.cropHint{font-size:12.5px; color:var(--ink2); text-align:center; margin:16px 22px 0; line-height:1.6;}
+.cropZoomRow{display:flex; align-items:center; gap:12px; margin:10px 22px 0;}
+.cropZoomRow span{font-size:12.5px; font-weight:700; color:var(--ink2); flex:none;}
+.cropZoomRow input[type="range"]{flex:1; min-width:0; height:34px; accent-color:var(--accent); margin:0;}
 
 /* ---------- tab bar (カーナビ移植: リキッドガラス＋滑るピル＋シャボン玉) ---------- */
 /* タブバーの配色はアプリテーマ（data-theme）で切り替える。ベース＝ダーク、ライトは末尾のライトテーマ節で上書き */
@@ -504,8 +630,9 @@ html.lens-ok .tab-ind.bubble .tab-ind-in::after{box-shadow:inset 0 0 5px rgba(12
 }
 #menuBtn svg{width:25px; height:25px; filter:drop-shadow(0 1px 3px rgba(0,0,0,.5));}
 #menuBtn:active{transform:translateX(var(--push)) scale(.93);}
-/* 設定ページ表示中はサイドバーを開く丸ボタンを出さない（開閉は戻るボタン／右スワイプで行う） */
-html.settings-open #menuBtn{opacity:0; visibility:hidden; pointer-events:none;}
+/* 設定ページ表示中はサイドバーを開く丸ボタンを出さない（開閉は戻るボタン／右スワイプで行う）。
+   サイドバーはホーム画面からのみ開けるので、ホーム以外のタブ表示中も丸ボタンは出さない */
+html.settings-open #menuBtn,html:not(.home-tab) #menuBtn{opacity:0; visibility:hidden; pointer-events:none;}
 
 /* ---------- drawer ---------- */
 #scrim{position:fixed; inset:0; height:100lvh; z-index:50; background:var(--scrim); opacity:0; pointer-events:none; transition:opacity .25s; touch-action:none;}
